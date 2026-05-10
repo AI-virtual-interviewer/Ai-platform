@@ -1,0 +1,31 @@
+# Local development - use localhost
+# For production, replace with your domain: interview.yourdomain.com
+:80 {
+    header {
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        X-XSS-Protection "1; mode=block"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        -Server
+    }
+
+    # Frontend
+    handle /api/* {
+        reverse_proxy api:4000
+    }
+
+    # LiveKit WebSocket
+    handle /rtc* {
+        reverse_proxy livekit:7880
+    }
+
+    # LiveKit HTTP
+    handle /livekit* {
+        reverse_proxy livekit:7880
+    }
+
+    # Everything else -> Next.js
+    handle {
+        reverse_proxy web:3000
+    }
+}

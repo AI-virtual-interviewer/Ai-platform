@@ -1,0 +1,25 @@
+port: 7880
+rtc:
+  tcp_port: 7881
+  udp_port: 7882
+  use_external_ip: false
+
+keys:
+  APIzK9x4mPqR2wN7: Lk8sT3vY6bJ1cF4hG7kM0nQ5rU2xA9dW3eI6jL8o
+
+logging:
+  level: info
+
+webhook:
+  urls:
+    - http://api:4000/api/v1/webhooks/livekit
+  api_key: APIzK9x4mPqR2wN7
+
+room:
+  auto_create: false
+  max_participants: 3
+
+turn:
+  enabled: false
+  udp_port: 7882
+  tls_port: 0

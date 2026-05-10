@@ -1,0 +1,58 @@
+version: "3.9"
+
+# Development overrides - use with: docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+# For Phase 0: just run the infrastructure services, run app code locally
+
+services:
+  # Don't build app services in dev - run them locally
+  web:
+    profiles: ["production"]
+
+  api:
+    profiles: ["production"]
+
+  ai-agent:
+    profiles: ["production"]
+
+  caddy:
+    profiles: ["production"]
+
+  egress:
+    profiles: ["production"]
+
+  # Only run infrastructure in dev
+  livekit:
+    ports:
+      - "7880:7880"
+      - "7881:7881"
+      - "7882:7882/udp"
+
+  postgres:
+    ports:
+      - "5432:5432"
+
+  redis:
+    ports:
+      - "6379:6379"
+
+  minio:
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+
+  # Monitoring in dev
+  prometheus:
+    ports:
+      - "9090:9090"
+
+  grafana:
+    ports:
+      - "3001:3000"
+
+  postgres-exporter:
+    ports:
+      - "9187:9187"
+
+  redis-exporter:
+    ports:
+      - "9121:9121"
