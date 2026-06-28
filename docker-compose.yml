@@ -35,6 +35,10 @@ services:
     ports:
       - "4000:4000"
     env_file: .env
+    environment:
+      - DATABASE_URL=postgresql://interview:interview_secret@postgres:5432/interview_platform
+      - REDIS_URL=redis://:redis_secure_pass_2026@redis:6379
+      - LIVEKIT_URL=ws://livekit:7880
     depends_on:
       postgres:
         condition: service_healthy
@@ -195,6 +199,78 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # ─── Packmind API ────────────────────────────────
+  packmind-api:
+    image: packmind/api:latest
+    container_name: packmind-api
+    ports:
+      - "8082:3000"
+    environment:
+      DATABASE_URL: postgres://${DB_USER:-interview}:${DB_PASSWORD:-interview_secret}@postgres:5432/packmind
+      REDIS_URI: redis://:${REDIS_PASSWORD:-redis_secure_pass_2026}@redis:6379
+      COOKIE_SECURE: "false"
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    secrets:
+      - packmind_encryption_key
+      - packmind_api_jwt_secret
+      - packmind_mcp_jwt_secret
+    entrypoint: []
+    command:
+      - sh
+      - -c
+      - |
+        export ENCRYPTION_KEY="$$(cat /run/secrets/packmind_encryption_key)"
+        export API_JWT_SECRET_KEY="$$(cat /run/secrets/packmind_api_jwt_secret)"
+        export MCP_JWT_SECRET_KEY="$$(cat /run/secrets/packmind_mcp_jwt_secret)"
+        cd migrations && node packages/migrations/src/runMigrationsDocker.js && cd ..
+        exec node main.js
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ─── Packmind MCP Server ────────────────────────
+  packmind-mcp:
+    image: packmind/mcp:latest
+    container_name: packmind-mcp
+    ports:
+      - "8083:3001"
+    environment:
+      DATABASE_URL: postgres://${DB_USER:-interview}:${DB_PASSWORD:-interview_secret}@postgres:5432/packmind
+      REDIS_URI: redis://:${REDIS_PASSWORD:-redis_secure_pass_2026}@redis:6379
+      RATE_LIMIT_MAX_REQUESTS: "10000"
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    secrets:
+      - packmind_encryption_key
+      - packmind_mcp_jwt_secret
+    entrypoint: []
+    command:
+      - sh
+      - -c
+      - |
+        export ENCRYPTION_KEY="$$(cat /run/secrets/packmind_encryption_key)"
+        export MCP_JWT_SECRET_KEY="$$(cat /run/secrets/packmind_mcp_jwt_secret)"
+        exec node main.js
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ─── Packmind Frontend ─────────────────────────
+  packmind-frontend:
+    image: packmind/frontend:latest
+    container_name: packmind-frontend
+    ports:
+      - "8081:8080"
+    depends_on:
+      - packmind-api
+      - packmind-mcp
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   redis_data:
@@ -203,3 +279,11 @@ volumes:
   caddy_config:
   prometheus_data:
   grafana_data:
+
+secrets:
+  packmind_encryption_key:
+    file: ./packmind/secrets/encryption_key.txt
+  packmind_api_jwt_secret:
+    file: ./packmind/secrets/api_jwt_secret_key.txt
+  packmind_mcp_jwt_secret:
+    file: ./packmind/secrets/mcp_jwt_secret_key.txt

@@ -1,3 +1,7 @@
+-- Create Packmind database
+SELECT 'CREATE DATABASE packmind' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'packmind')
+gexec
+
 -- Enable UUID extension
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
