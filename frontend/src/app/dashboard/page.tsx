@@ -29,67 +29,73 @@ export default function DashboardPage() {
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        <Loader2 className="w-8 h-8 animate-spin text-lavender" />
       </div>
     );
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-12">
-      <h1 className="text-3xl font-bold mb-2">Dashboard</h1>
-      <p className="text-gray-500 mb-8">Welcome back, {user?.fullName || "User"}</p>
+    <div className="max-w-editorial mx-auto px-4 sm:px-16 py-16">
+      <p className="label-uppercase text-lavender mb-2">Overview</p>
+      <h1 className="font-editorial text-3xl font-bold mb-2">Dashboard</h1>
+      <p className="text-on-surface-variant mb-8">Welcome back, {user?.fullName || "User"}</p>
 
       {/* Stats */}
-      <div className="grid md:grid-cols-4 gap-4 mb-10">
+      <div className="grid md:grid-cols-4 gap-0 mb-10">
         {[
-          { icon: <Users className="w-5 h-5 text-blue-600" />, label: "Total Interviews", value: sessions.length, bg: "bg-blue-50" },
-          { icon: <BarChart3 className="w-5 h-5 text-green-600" />, label: "Completed", value: completed.length, bg: "bg-green-50" },
-          { icon: <Clock className="w-5 h-5 text-yellow-600" />, label: "In Progress", value: inProgress.length, bg: "bg-yellow-50" },
-          { icon: <Briefcase className="w-5 h-5 text-purple-600" />, label: "This Month", value: sessions.filter((s) => new Date(s.createdAt) > new Date(Date.now() - 30 * 86400000)).length, bg: "bg-purple-50" },
+          { icon: <Users className="w-5 h-5" />, label: "Total Interviews", value: sessions.length },
+          { icon: <BarChart3 className="w-5 h-5" />, label: "Completed", value: completed.length },
+          { icon: <Clock className="w-5 h-5" />, label: "In Progress", value: inProgress.length },
+          { icon: <Briefcase className="w-5 h-5" />, label: "This Month", value: sessions.filter((s) => new Date(s.createdAt) > new Date(Date.now() - 30 * 86400000)).length },
         ].map((stat, i) => (
-          <div key={i} className="bg-white border border-gray-200 rounded-xl p-5">
-            <div className={`w-10 h-10 ${stat.bg} rounded-lg flex items-center justify-center mb-3`}>
+          <div key={i} className={`border-editorial p-6 bg-cream rounded-2xl ${i < 3 ? "border-r-0" : ""}`}>
+            <div className="w-10 h-10 border-editorial bg-lavender-light text-lavender flex items-center justify-center mb-3 rounded-xl">
               {stat.icon}
             </div>
-            <p className="text-2xl font-bold">{stat.value}</p>
-            <p className="text-sm text-gray-500">{stat.label}</p>
+            <p className="font-editorial text-2xl font-bold">{stat.value}</p>
+            <p className="label-uppercase text-outline text-[11px] mt-1">{stat.label}</p>
           </div>
         ))}
       </div>
 
       {/* Recent sessions */}
-      <div className="bg-white border border-gray-200 rounded-xl">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200">
-          <h2 className="font-semibold">Recent Interviews</h2>
-          <Link href="/practice" className="text-sm text-primary hover:underline">
+      <div className="border-editorial bg-white rounded-2xl">
+        <div className="flex items-center justify-between px-6 py-4 border-b-editorial">
+          <h2 className="font-editorial font-semibold">Recent Interviews</h2>
+          <Link href="/practice" className="label-uppercase text-lavender hover:underline text-[12px]">
             Start New
           </Link>
         </div>
         {sessions.length === 0 ? (
-          <div className="text-center py-12 text-gray-400">
+          <div className="text-center py-12 text-outline">
             <p>No interviews yet.</p>
-            <Link href="/practice" className="text-primary hover:underline text-sm mt-2 inline-block">
+            <Link href="/practice" className="text-lavender hover:underline text-sm mt-2 inline-block">
               Start your first interview
             </Link>
           </div>
         ) : (
-          <div className="divide-y divide-gray-100">
-            {sessions.slice(0, 10).map((session) => (
-              <div key={session.id} className="flex items-center justify-between px-6 py-4 hover:bg-gray-50">
+          <div>
+            {sessions.slice(0, 10).map((session, i) => (
+              <div
+                key={session.id}
+                className={`flex items-center justify-between px-6 py-4 hover:bg-lavender-pale transition ${
+                  i < Math.min(sessions.length, 10) - 1 ? "border-b border-outline-variant" : ""
+                }`}
+              >
                 <div>
-                  <p className="font-medium text-sm">{session.livekitRoomName}</p>
-                  <p className="text-xs text-gray-400">
+                  <p className="font-medium text-sm text-charcoal">{session.livekitRoomName}</p>
+                  <p className="text-xs text-outline">
                     {new Date(session.createdAt).toLocaleDateString()}
                   </p>
                 </div>
                 <div className="flex items-center gap-4">
                   <span
-                    className={`text-xs font-medium px-2.5 py-1 rounded-full ${
+                    className={`label-uppercase text-[11px] px-2.5 py-1 rounded-full ${
                       session.status === "completed"
-                        ? "bg-green-100 text-green-700"
+                        ? "bg-lavender-pale text-lavender-dark"
                         : session.status === "in_progress"
-                          ? "bg-blue-100 text-blue-700"
-                          : "bg-gray-100 text-gray-600"
+                          ? "bg-yellow-50 text-yellow-700"
+                          : "bg-surface-container text-outline"
                     }`}
                   >
                     {session.status}
@@ -97,7 +103,7 @@ export default function DashboardPage() {
                   {session.status === "completed" && (
                     <Link
                       href={`/results/${session.id}`}
-                      className="text-xs text-primary hover:underline"
+                      className="label-uppercase text-[11px] text-lavender hover:underline"
                     >
                       View Results
                     </Link>
@@ -113,7 +119,7 @@ export default function DashboardPage() {
                           alert("Failed to delete");
                         }
                       }}
-                      className="text-gray-400 hover:text-red-500 transition"
+                      className="text-outline hover:text-[#ba1a1a] transition"
                       title="Delete interview"
                     >
                       <Trash2 className="w-4 h-4" />

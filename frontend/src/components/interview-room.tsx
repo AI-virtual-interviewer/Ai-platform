@@ -43,7 +43,7 @@ function ParticipantView() {
   const localTrack = tracks.find((t) => t.participant.isLocal);
 
   return (
-    <div className="relative w-full aspect-video bg-gray-900 rounded-2xl overflow-hidden">
+    <div className="relative w-full aspect-video bg-gray-900 overflow-hidden rounded-2xl">
       {localTrack ? (
         <VideoTrack trackRef={localTrack} className="w-full h-full object-cover" />
       ) : (
@@ -51,7 +51,7 @@ function ParticipantView() {
           <VideoOff className="w-12 h-12" />
         </div>
       )}
-      <div className="absolute bottom-3 left-3 bg-black/50 text-white text-xs px-3 py-1 rounded-full backdrop-blur-sm">
+      <div className="absolute bottom-3 left-3 bg-black/50 text-white text-xs px-3 py-1 uppercase tracking-wider font-semibold rounded-full">
         You
       </div>
     </div>
@@ -70,7 +70,7 @@ function Controls({ onEnd }: { onEnd: () => void }) {
           localParticipant.setMicrophoneEnabled(!micOn);
           setMicOn(!micOn);
         }}
-        className={`w-12 h-12 rounded-full flex items-center justify-center transition ${
+        className={`w-12 h-12 flex items-center justify-center transition rounded-full ${
           micOn ? "bg-gray-700 hover:bg-gray-600 text-white" : "bg-red-500 text-white"
         }`}
       >
@@ -81,7 +81,7 @@ function Controls({ onEnd }: { onEnd: () => void }) {
           localParticipant.setCameraEnabled(!camOn);
           setCamOn(!camOn);
         }}
-        className={`w-12 h-12 rounded-full flex items-center justify-center transition ${
+        className={`w-12 h-12 flex items-center justify-center transition rounded-full ${
           camOn ? "bg-gray-700 hover:bg-gray-600 text-white" : "bg-red-500 text-white"
         }`}
       >
@@ -89,7 +89,7 @@ function Controls({ onEnd }: { onEnd: () => void }) {
       </button>
       <button
         onClick={onEnd}
-        className="w-12 h-12 bg-red-600 hover:bg-red-700 text-white rounded-full flex items-center justify-center transition"
+        className="w-12 h-12 bg-red-600 hover:bg-red-700 text-white flex items-center justify-center transition rounded-full"
       >
         <PhoneOff className="w-5 h-5" />
       </button>
@@ -144,7 +144,7 @@ function AgentAvatarPanel({ aiSpeaking }: { aiSpeaking: boolean }) {
   }, [remoteParticipants, tracks]);
 
   return (
-    <div className="absolute bottom-4 left-4 w-36 h-36 z-50 rounded-xl shadow-2xl overflow-hidden border border-gray-700/50">
+    <div className="absolute bottom-4 left-4 w-36 h-36 z-50 overflow-hidden border-[1.5px] border-gray-700/50 rounded-2xl">
       <AiAvatar
         audioTrack={agentAudioTrack}
         isSpeaking={aiSpeaking}

@@ -84,7 +84,7 @@ await app.register(webhookRoutes);
 
 // Start
 const port = parseInt(process.env.PORT || "4000");
-const host = process.env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1";
+const host = process.env.HOST || "0.0.0.0";
 try {
   await app.listen({ port, host });
   console.log(`Backend API running on http://${host}:${port}`);

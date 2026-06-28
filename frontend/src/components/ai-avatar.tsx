@@ -44,8 +44,9 @@ export default function AiAvatar({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    const maybeCtx = canvas.getContext("2d");
+    if (!maybeCtx) return;
+    const ctx = maybeCtx;
 
     const dpr = window.devicePixelRatio || 1;
     const rect = canvas.getBoundingClientRect();
@@ -63,7 +64,7 @@ export default function AiAvatar({
     function draw() {
       ctx.clearRect(0, 0, W, H);
 
-      let dataArray: Uint8Array | null = null;
+      let dataArray: Uint8Array<ArrayBuffer> | null = null;
       if (analyserRef.current) {
         dataArray = new Uint8Array(analyserRef.current.frequencyBinCount);
         analyserRef.current.getByteFrequencyData(dataArray);
@@ -157,7 +158,7 @@ export default function AiAvatar({
   }, [isSpeaking]);
 
   return (
-    <div className="relative w-full h-full bg-gradient-to-br from-gray-800 to-gray-900 rounded-xl overflow-hidden">
+    <div className="relative w-full h-full bg-gradient-to-br from-gray-800 to-gray-900 overflow-hidden">
       <canvas
         ref={canvasRef}
         className="w-full h-full"

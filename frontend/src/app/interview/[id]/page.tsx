@@ -37,8 +37,6 @@ export default function InterviewPage() {
   const handleLiveTranscription = useCallback((segments: LiveSegment[]) => {
     const map = liveSegmentsRef.current;
     for (const seg of segments) {
-      // Keep both interim and final segments in the live map.
-      // Final segments stay visible until polling picks them up from the DB.
       map.set(seg.id, seg);
     }
     setLiveSegments(new Map(map));
@@ -61,26 +59,21 @@ export default function InterviewPage() {
       .finally(() => setLoading(false));
   };
 
-  // Timer
   useEffect(() => {
     if (!token || ended) return;
     const interval = setInterval(() => setElapsed((e) => e + 1), 1000);
     return () => clearInterval(interval);
   }, [token, ended]);
 
-  // Poll transcript — when new entries arrive from server, clear matching finalized live segments
   useEffect(() => {
     if (!token || ended) return;
     const interval = setInterval(async () => {
       try {
         const data = await getTranscript(id);
         if (data.transcript) {
-          // When server transcript grows, remove finalized live segments
-          // since they're now persisted in the DB
           if (data.transcript.length > prevTranscriptLenRef.current) {
             prevTranscriptLenRef.current = data.transcript.length;
             const map = liveSegmentsRef.current;
-            // Remove all finalized segments — server has them now
             for (const [segId, seg] of map) {
               if (seg.isFinal) map.delete(segId);
             }
@@ -95,7 +88,6 @@ export default function InterviewPage() {
 
   const handleEnd = useCallback(async () => {
     setEnded(true);
-    // Clear live segments so they don't persist after ending
     liveSegmentsRef.current.clear();
     setLiveSegments(new Map());
     try {
@@ -104,7 +96,6 @@ export default function InterviewPage() {
     router.push(`/results/${id}`);
   }, [id, router]);
 
-  // Estimate current question number from transcript (AI messages containing "?")
   const questionCount = transcript.filter(
     (t) => t.speaker === "ai" && t.content?.includes("?")
   ).length;
@@ -118,10 +109,10 @@ export default function InterviewPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[80vh]">
+      <div className="flex items-center justify-center min-h-[80vh] bg-cream">
         <div className="text-center">
-          <Loader2 className="w-10 h-10 animate-spin text-primary mx-auto mb-4" />
-          <p className="text-gray-500">Connecting to interview room...</p>
+          <Loader2 className="w-10 h-10 animate-spin text-lavender mx-auto mb-4" />
+          <p className="text-on-surface-variant">Connecting to interview room...</p>
         </div>
       </div>
     );
@@ -129,10 +120,10 @@ export default function InterviewPage() {
 
   if (error) {
     return (
-      <div className="flex items-center justify-center min-h-[80vh]">
+      <div className="flex items-center justify-center min-h-[80vh] bg-cream">
         <div className="text-center">
-          <p className="text-red-500 mb-4">{error}</p>
-          <button onClick={() => router.push("/practice")} className="text-primary hover:underline">
+          <p className="text-[#ba1a1a] mb-4">{error}</p>
+          <button onClick={() => router.push("/practice")} className="text-lavender hover:underline label-uppercase">
             Back to Practice
           </button>
         </div>
@@ -151,7 +142,7 @@ export default function InterviewPage() {
         {/* Top bar */}
         <div className="flex items-center justify-between px-6 py-3 bg-gray-900 border-b border-gray-800">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 bg-purple-600 rounded-full flex items-center justify-center">
+            <div className="w-8 h-8 bg-lavender flex items-center justify-center rounded-full">
               <Bot className="w-4 h-4 text-white" />
             </div>
             <div>
@@ -161,7 +152,7 @@ export default function InterviewPage() {
           </div>
           <div className="flex items-center gap-4">
             {questionCount > 0 && (
-              <div className="flex items-center gap-1.5 text-purple-400">
+              <div className="flex items-center gap-1.5 text-lavender-light">
                 <ListChecks className="w-4 h-4" />
                 <span className="text-sm font-medium">Q{currentQuestion}</span>
               </div>
@@ -175,7 +166,7 @@ export default function InterviewPage() {
 
         {/* Voice mismatch warning */}
         {voiceMismatch && (
-          <div className="mx-4 mt-2 flex items-center gap-3 bg-red-500/15 border border-red-500/30 rounded-xl px-4 py-3 animate-pulse">
+          <div className="mx-4 mt-2 flex items-center gap-3 bg-red-500/15 border-[1.5px] border-red-500/30 px-4 py-3 animate-pulse rounded-xl">
             <ShieldAlert className="w-5 h-5 text-red-400 flex-shrink-0" />
             <div>
               <p className="text-red-300 text-sm font-semibold">Voice Mismatch Detected</p>
@@ -199,9 +190,9 @@ export default function InterviewPage() {
       </div>
 
       {/* Transcript sidebar */}
-      <div className="w-96 bg-white border-l border-gray-200 flex flex-col">
-        <div className="px-4 py-3 border-b border-gray-200">
-          <h3 className="font-semibold text-gray-900">Live Transcript</h3>
+      <div className="w-96 bg-cream border-l-[1.5px] border-charcoal flex flex-col">
+        <div className="px-4 py-3 border-b-[1.5px] border-charcoal">
+          <h3 className="label-uppercase text-charcoal">Live Transcript</h3>
         </div>
         <div className="flex-1 overflow-y-auto p-4">
           <TranscriptViewer
@@ -216,7 +207,7 @@ export default function InterviewPage() {
   );
 }
 
-// --- Pre-Interview Briefing with Mic/Camera Check ---
+// --- Pre-Interview Briefing ---
 
 function PreInterviewBriefing({ onConsent, onCancel }: { onConsent: () => void; onCancel: () => void }) {
   const [micOk, setMicOk] = useState<boolean | null>(null);
@@ -226,7 +217,8 @@ function PreInterviewBriefing({ onConsent, onCancel }: { onConsent: () => void; 
   const videoRef = useRef<HTMLVideoElement>(null);
   const [checking, setChecking] = useState(true);
 
-  // Stop all tracks whenever videoStream changes or component unmounts
+  const streamRef = useRef<MediaStream | null>(null);
+
   useEffect(() => {
     if (videoRef.current && videoStream) {
       videoRef.current.srcObject = videoStream;
@@ -237,19 +229,31 @@ function PreInterviewBriefing({ onConsent, onCancel }: { onConsent: () => void; 
   }, [videoStream]);
 
   useEffect(() => {
+    return () => {
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
     let audioCtx: AudioContext | null = null;
     let raf = 0;
+    let cancelled = false;
 
     async function checkDevices() {
       let stream: MediaStream | null = null;
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+        if (cancelled) { stream.getTracks().forEach((t) => t.stop()); return; }
+        streamRef.current = stream;
         setVideoStream(stream);
         setCamOk(true);
       } catch {
         setCamOk(false);
         try {
           stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          if (cancelled) { stream.getTracks().forEach((t) => t.stop()); return; }
+          streamRef.current = stream;
           setVideoStream(stream);
         } catch {
           setMicOk(false);
@@ -269,6 +273,7 @@ function PreInterviewBriefing({ onConsent, onCancel }: { onConsent: () => void; 
         let maxLevel = 0;
         let frames = 0;
         function tick() {
+          if (cancelled) return;
           analyser.getByteFrequencyData(data);
           let sum = 0;
           for (let i = 0; i < data.length; i++) sum += data[i];
@@ -286,7 +291,7 @@ function PreInterviewBriefing({ onConsent, onCancel }: { onConsent: () => void; 
         tick();
 
         setTimeout(() => {
-          if (micOk === null) {
+          if (!cancelled && micOk === null) {
             setMicOk(true);
             setChecking(false);
           }
@@ -300,6 +305,7 @@ function PreInterviewBriefing({ onConsent, onCancel }: { onConsent: () => void; 
     checkDevices();
 
     return () => {
+      cancelled = true;
       cancelAnimationFrame(raf);
       audioCtx?.close();
     };
@@ -308,29 +314,29 @@ function PreInterviewBriefing({ onConsent, onCancel }: { onConsent: () => void; 
   const deviceReady = micOk !== false && camOk !== false;
 
   return (
-    <div className="flex items-center justify-center min-h-[80vh]">
-      <div className="max-w-lg w-full bg-white rounded-2xl shadow-xl p-8 space-y-6">
+    <div className="flex items-center justify-center min-h-[80vh] bg-cream">
+      <div className="max-w-lg w-full border-editorial bg-white p-8 space-y-6 rounded-2xl">
         <div className="text-center">
-          <div className="w-12 h-12 bg-purple-100 rounded-full flex items-center justify-center mx-auto mb-3">
-            <Bot className="w-6 h-6 text-purple-600" />
+          <div className="w-12 h-12 border-editorial bg-lavender-light flex items-center justify-center mx-auto mb-3 rounded-xl">
+            <Bot className="w-6 h-6 text-lavender" />
           </div>
-          <h2 className="text-xl font-bold text-gray-900">Interview Preparation</h2>
-          <p className="text-sm text-gray-500 mt-1">Let's make sure everything is set up</p>
+          <h2 className="font-editorial text-xl font-bold text-charcoal">Interview Preparation</h2>
+          <p className="text-sm text-on-surface-variant mt-1">Let&apos;s make sure everything is set up</p>
         </div>
 
         {/* Camera preview */}
-        <div className="relative bg-gray-900 rounded-xl overflow-hidden aspect-video">
+        <div className="relative bg-gray-900 overflow-hidden aspect-video border-editorial rounded-2xl">
           {videoStream ? (
-            <video ref={videoRef} autoPlay muted playsInline className="w-full h-full object-cover mirror" style={{ transform: "scaleX(-1)" }} />
+            <video ref={videoRef} autoPlay muted playsInline className="w-full h-full object-cover" style={{ transform: "scaleX(-1)" }} />
           ) : (
             <div className="w-full h-full flex items-center justify-center text-gray-500">
               <Camera className="w-10 h-10" />
             </div>
           )}
           {/* Audio level bar */}
-          <div className="absolute bottom-3 left-3 right-3 h-1.5 bg-gray-700 rounded-full overflow-hidden">
+          <div className="absolute bottom-3 left-3 right-3 h-1.5 bg-gray-700 overflow-hidden rounded-full">
             <div
-              className="h-full bg-green-400 rounded-full transition-all duration-75"
+              className="h-full bg-lavender-light transition-all duration-75 rounded-full"
               style={{ width: `${Math.min(audioLevel * 500, 100)}%` }}
             />
           </div>
@@ -338,50 +344,50 @@ function PreInterviewBriefing({ onConsent, onCancel }: { onConsent: () => void; 
 
         {/* Device status */}
         <div className="flex gap-4">
-          <div className="flex-1 flex items-center gap-2 px-3 py-2 rounded-lg bg-gray-50">
-            <Mic className="w-4 h-4 text-gray-500" />
-            <span className="text-sm text-gray-700">Microphone</span>
+          <div className="flex-1 flex items-center gap-2 px-3 py-2 border-editorial bg-cream rounded-xl">
+            <Mic className="w-4 h-4 text-outline" />
+            <span className="text-sm text-charcoal">Microphone</span>
             <span className="ml-auto">
               {micOk === null ? (
-                <Loader2 className="w-4 h-4 animate-spin text-gray-400" />
+                <Loader2 className="w-4 h-4 animate-spin text-outline" />
               ) : micOk ? (
-                <CheckCircle2 className="w-4 h-4 text-green-500" />
+                <CheckCircle2 className="w-4 h-4 text-lavender" />
               ) : (
-                <AlertCircle className="w-4 h-4 text-red-500" />
+                <AlertCircle className="w-4 h-4 text-[#ba1a1a]" />
               )}
             </span>
           </div>
-          <div className="flex-1 flex items-center gap-2 px-3 py-2 rounded-lg bg-gray-50">
-            <Camera className="w-4 h-4 text-gray-500" />
-            <span className="text-sm text-gray-700">Camera</span>
+          <div className="flex-1 flex items-center gap-2 px-3 py-2 border-editorial bg-cream rounded-xl">
+            <Camera className="w-4 h-4 text-outline" />
+            <span className="text-sm text-charcoal">Camera</span>
             <span className="ml-auto">
               {camOk === null ? (
-                <Loader2 className="w-4 h-4 animate-spin text-gray-400" />
+                <Loader2 className="w-4 h-4 animate-spin text-outline" />
               ) : camOk ? (
-                <CheckCircle2 className="w-4 h-4 text-green-500" />
+                <CheckCircle2 className="w-4 h-4 text-lavender" />
               ) : (
-                <AlertCircle className="w-4 h-4 text-yellow-500" />
+                <AlertCircle className="w-4 h-4 text-yellow-600" />
               )}
             </span>
           </div>
         </div>
 
         {/* Tips */}
-        <div className="bg-purple-50 rounded-xl p-4">
+        <div className="border-editorial bg-lavender-pale p-4 rounded-xl">
           <div className="flex items-center gap-2 mb-2">
-            <Lightbulb className="w-4 h-4 text-purple-600" />
-            <span className="text-sm font-semibold text-purple-900">Interview Tips</span>
+            <Lightbulb className="w-4 h-4 text-lavender" />
+            <span className="label-uppercase text-lavender-dark">Interview Tips</span>
           </div>
-          <ul className="text-xs text-purple-800 space-y-1">
+          <ul className="text-xs text-charcoal space-y-1">
             <li>Speak naturally — take your time to think before answering</li>
-            <li>It's OK to ask the interviewer to repeat or clarify a question</li>
+            <li>It&apos;s OK to ask the interviewer to repeat or clarify a question</li>
             <li>Use specific examples from your experience (STAR method)</li>
             <li>You can end the interview at any time using the red button</li>
           </ul>
         </div>
 
-        {/* Consent fine print */}
-        <p className="text-[11px] text-gray-400 text-center leading-relaxed">
+        {/* Consent */}
+        <p className="text-[11px] text-outline text-center leading-relaxed">
           By proceeding, you consent to audio/video capture, AI-powered transcription and evaluation.
           Your data can be deleted anytime from your dashboard.
         </p>
@@ -390,14 +396,14 @@ function PreInterviewBriefing({ onConsent, onCancel }: { onConsent: () => void; 
         <div className="flex gap-3">
           <button
             onClick={onCancel}
-            className="flex-1 px-4 py-2.5 border border-gray-300 rounded-xl text-gray-700 hover:bg-gray-50 transition text-sm"
+            className="flex-1 btn-secondary py-2.5 text-sm"
           >
             Cancel
           </button>
           <button
             onClick={onConsent}
             disabled={checking && !deviceReady}
-            className="flex-1 px-4 py-2.5 bg-primary text-white rounded-xl hover:bg-primary-dark transition text-sm font-semibold disabled:opacity-50"
+            className="flex-1 btn-primary py-2.5 text-sm disabled:opacity-50"
           >
             Start Interview
           </button>

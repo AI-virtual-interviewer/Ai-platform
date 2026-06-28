@@ -3,28 +3,67 @@
 @tailwind utilities;
 
 :root {
-  --primary: #2563eb;
-  --primary-dark: #1d4ed8;
-  --primary-light: #dbeafe;
-  --accent: #7c3aed;
-  --accent-light: #ede9fe;
+  --cream: #fbf9f8;
+  --charcoal: #1a1a1a;
+  --lavender: #645979;
+  --lavender-light: #e8d9ff;
+  --lavender-pale: #f3edff;
+  --on-surface: #1b1c1c;
+  --on-surface-variant: #49454d;
+  --outline: #7a757e;
+  --outline-variant: #cbc4cd;
+  --error: #ba1a1a;
   --success: #059669;
   --warning: #d97706;
-  --danger: #dc2626;
 }
 
 body {
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: var(--font-inter), "Inter", system-ui, sans-serif;
+  background-color: var(--cream);
+  color: var(--on-surface);
   -webkit-font-smoothing: antialiased;
 }
 
 @layer utilities {
-  .gradient-primary {
-    background: linear-gradient(135deg, #1e1b4b 0%, #312e81 30%, #2563eb 70%, #0ea5e9 100%);
+  .border-editorial {
+    border-width: 1.5px;
+    border-color: var(--charcoal);
   }
-  .gradient-text {
-    background: linear-gradient(90deg, #60a5fa, #a78bfa, #c084fc);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
+  .border-b-editorial {
+    border-bottom-width: 1.5px;
+    border-bottom-color: var(--charcoal);
+  }
+  .border-t-editorial {
+    border-top-width: 1.5px;
+    border-top-color: var(--charcoal);
+  }
+  .border-r-editorial {
+    border-right-width: 1.5px;
+    border-right-color: var(--charcoal);
+  }
+  .border-l-editorial {
+    border-left-width: 1.5px;
+    border-left-color: var(--charcoal);
+  }
+  .font-editorial {
+    font-family: var(--font-playfair), "Playfair Display", Georgia, serif;
+  }
+  .label-uppercase {
+    font-family: var(--font-inter), "Inter", system-ui, sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+  .btn-primary {
+    @apply bg-lavender-light text-charcoal border-editorial rounded-full px-6 py-3 label-uppercase
+      hover:-translate-y-1 hover:-translate-x-1 hover:shadow-[4px_4px_0px_0px_#1a1a1a] transition-all duration-200;
+  }
+  .btn-secondary {
+    @apply bg-transparent text-charcoal border-editorial rounded-full px-6 py-3 label-uppercase
+      hover:-translate-y-1 hover:-translate-x-1 hover:shadow-[4px_4px_0px_0px_#1a1a1a] transition-all duration-200;
+  }
+  .card-editorial {
+    @apply border-editorial bg-cream rounded-2xl p-8;
   }
 }

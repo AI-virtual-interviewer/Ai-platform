@@ -7,9 +7,9 @@ import { isAuthenticated } from "@/lib/auth";
 import { Clock, BarChart3, Play, Loader2 } from "lucide-react";
 
 const difficultyColors: Record<string, string> = {
-  easy: "bg-green-100 text-green-700",
-  medium: "bg-yellow-100 text-yellow-700",
-  hard: "bg-red-100 text-red-700",
+  easy: "bg-lavender-pale text-lavender-dark rounded-full",
+  medium: "bg-yellow-50 text-yellow-700 border-editorial border-yellow-700 rounded-full",
+  hard: "bg-red-50 text-[#ba1a1a] border-editorial border-[#ba1a1a] rounded-full",
 };
 
 const SUPPORTED_LANGUAGES = [
@@ -81,22 +81,23 @@ export default function PracticePage() {
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        <Loader2 className="w-8 h-8 animate-spin text-lavender" />
       </div>
     );
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-12">
-      <h1 className="text-3xl font-bold mb-2">Practice Interviews</h1>
-      <p className="text-gray-500 mb-8">Choose an interview template and start practicing with AI.</p>
+    <div className="max-w-editorial mx-auto px-4 sm:px-16 py-16">
+      <p className="label-uppercase text-lavender mb-2">Practice</p>
+      <h1 className="font-editorial text-3xl font-bold mb-2">Practice Interviews</h1>
+      <p className="text-on-surface-variant mb-8">Choose an interview template and start practicing with AI.</p>
 
       {/* Filters */}
-      <div className="flex gap-4 mb-8 flex-wrap">
+      <div className="flex gap-4 mb-8 flex-wrap border-b-editorial pb-6">
         <select
           value={filter.difficulty}
           onChange={(e) => setFilter({ ...filter, difficulty: e.target.value })}
-          className="px-4 py-2 border border-gray-300 rounded-lg text-sm"
+          className="px-4 py-2.5 border-editorial bg-cream text-sm label-uppercase rounded-xl"
         >
           <option value="all">All Difficulties</option>
           <option value="easy">Easy</option>
@@ -106,7 +107,7 @@ export default function PracticePage() {
         <select
           value={filter.roleType}
           onChange={(e) => setFilter({ ...filter, roleType: e.target.value })}
-          className="px-4 py-2 border border-gray-300 rounded-lg text-sm"
+          className="px-4 py-2.5 border-editorial bg-cream text-sm label-uppercase rounded-xl"
         >
           {roleTypes.map((r) => (
             <option key={r} value={r}>
@@ -117,7 +118,7 @@ export default function PracticePage() {
         <select
           value={language}
           onChange={(e) => setLanguage(e.target.value)}
-          className="px-4 py-2 border border-gray-300 rounded-lg text-sm"
+          className="px-4 py-2.5 border-editorial bg-cream text-sm label-uppercase rounded-xl"
         >
           {SUPPORTED_LANGUAGES.map((group) => (
             <optgroup key={group.group} label={group.group}>
@@ -132,22 +133,24 @@ export default function PracticePage() {
       </div>
 
       {/* Template Cards */}
-      <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {filtered.map((template) => (
+      <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-0">
+        {filtered.map((template, i) => (
           <div
             key={template.id}
-            className="border border-gray-200 rounded-2xl p-6 hover:shadow-lg transition bg-white"
+            className={`card-editorial hover:-translate-y-1 hover:bg-lavender-pale transition-all duration-200 ${
+              i % 3 !== 2 ? "border-r-0" : ""
+            } ${i < filtered.length - 3 ? "border-b-0" : ""}`}
           >
             <div className="flex items-start justify-between mb-4">
-              <h3 className="text-lg font-semibold text-gray-900">{template.title}</h3>
+              <h3 className="font-editorial text-lg font-semibold text-charcoal">{template.title}</h3>
               <span
-                className={`text-xs font-semibold px-2.5 py-1 rounded-full ${difficultyColors[template.difficulty] || "bg-gray-100 text-gray-600"}`}
+                className={`label-uppercase text-[11px] px-2.5 py-1 ${difficultyColors[template.difficulty] || "bg-surface-container text-outline"}`}
               >
                 {template.difficulty}
               </span>
             </div>
-            <p className="text-sm text-gray-500 mb-4">{template.roleType}</p>
-            <div className="flex items-center gap-4 text-sm text-gray-400 mb-6">
+            <p className="text-sm text-on-surface-variant mb-4">{template.roleType}</p>
+            <div className="flex items-center gap-4 text-sm text-outline mb-6">
               <span className="flex items-center gap-1">
                 <Clock className="w-4 h-4" />
                 {template.durationMinutes} min
@@ -160,7 +163,7 @@ export default function PracticePage() {
             <button
               onClick={() => startInterview(template.id)}
               disabled={starting === template.id}
-              className="w-full flex items-center justify-center gap-2 bg-primary text-white font-medium py-2.5 rounded-xl hover:bg-primary-dark transition disabled:opacity-50"
+              className="w-full btn-primary flex items-center justify-center gap-2 disabled:opacity-50"
             >
               {starting === template.id ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -178,7 +181,7 @@ export default function PracticePage() {
       </div>
 
       {filtered.length === 0 && (
-        <div className="text-center py-16 text-gray-400">
+        <div className="text-center py-16 text-outline border-editorial">
           No templates found. Try adjusting your filters.
         </div>
       )}

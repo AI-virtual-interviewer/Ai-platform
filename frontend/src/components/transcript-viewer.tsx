@@ -32,7 +32,6 @@ function formatTime(ms: number) {
   return `${m}:${sec.toString().padStart(2, "0")}`;
 }
 
-/** Merge consecutive entries from the same speaker into one bubble */
 function mergeEntries(entries: TranscriptEntry[]): MergedEntry[] {
   if (entries.length === 0) return [];
   const merged: MergedEntry[] = [];
@@ -40,7 +39,6 @@ function mergeEntries(entries: TranscriptEntry[]): MergedEntry[] {
 
   for (let i = 1; i < entries.length; i++) {
     const entry = entries[i];
-    // Merge if same speaker and within 15s of previous
     if (
       entry.speaker === current.speaker &&
       entry.timestampMs - current.timestampMs < 15000
@@ -60,30 +58,30 @@ function MessageBubble({ entry }: { entry: MergedEntry }) {
   return (
     <div className={`flex gap-2.5 ${isAi ? "flex-row" : "flex-row-reverse"}`}>
       <div
-        className={`w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 mt-1 ${
-          isAi ? "bg-purple-100" : "bg-blue-100"
+        className={`w-7 h-7 border-[1.5px] border-charcoal flex items-center justify-center flex-shrink-0 mt-1 rounded-full ${
+          isAi ? "bg-lavender-light" : "bg-surface-container"
         }`}
       >
         {isAi ? (
-          <Bot className="w-3.5 h-3.5 text-purple-600" />
+          <Bot className="w-3.5 h-3.5 text-lavender" />
         ) : (
-          <User className="w-3.5 h-3.5 text-blue-600" />
+          <User className="w-3.5 h-3.5 text-charcoal" />
         )}
       </div>
       <div className="max-w-[82%] space-y-0.5">
         <div className="flex items-center gap-2 mb-0.5">
-          <span className={`text-[11px] font-medium ${isAi ? "text-purple-600" : "text-blue-600"}`}>
+          <span className={`text-[11px] font-semibold uppercase tracking-wider ${isAi ? "text-lavender" : "text-charcoal"}`}>
             {isAi ? "Alex" : "You"}
           </span>
-          <span className="text-[10px] text-gray-400">
+          <span className="text-[10px] text-outline">
             {formatTime(entry.timestampMs)}
           </span>
         </div>
         <div
-          className={`rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${
+          className={`px-3.5 py-2 text-sm leading-relaxed border-[1.5px] border-charcoal rounded-2xl ${
             isAi
-              ? "bg-gray-100 text-gray-800 rounded-tl-sm"
-              : "bg-blue-50 text-gray-800 rounded-tr-sm"
+              ? "bg-lavender-pale text-charcoal"
+              : "bg-surface-container text-charcoal"
           }`}
         >
           {entry.content}
@@ -98,33 +96,33 @@ function LiveBubble({ segment }: { segment: LiveSegment }) {
   return (
     <div className={`flex gap-2.5 ${isAi ? "flex-row" : "flex-row-reverse"}`}>
       <div
-        className={`w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 mt-1 ${
-          isAi ? "bg-purple-100" : "bg-blue-100"
+        className={`w-7 h-7 border-[1.5px] border-charcoal flex items-center justify-center flex-shrink-0 mt-1 rounded-full ${
+          isAi ? "bg-lavender-light" : "bg-surface-container"
         }`}
       >
         {isAi ? (
-          <Bot className="w-3.5 h-3.5 text-purple-600" />
+          <Bot className="w-3.5 h-3.5 text-lavender" />
         ) : (
-          <User className="w-3.5 h-3.5 text-blue-600" />
+          <User className="w-3.5 h-3.5 text-charcoal" />
         )}
       </div>
       <div className="max-w-[82%] space-y-0.5">
         <div className="flex items-center gap-2 mb-0.5">
-          <span className={`text-[11px] font-medium ${isAi ? "text-purple-600" : "text-blue-600"}`}>
+          <span className={`text-[11px] font-semibold uppercase tracking-wider ${isAi ? "text-lavender" : "text-charcoal"}`}>
             {isAi ? "Alex" : "You"}
           </span>
-          <span className="text-[10px] text-green-500 font-medium">live</span>
+          <span className="text-[10px] text-lavender font-semibold uppercase tracking-wider">live</span>
         </div>
         <div
-          className={`rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${
+          className={`px-3.5 py-2 text-sm leading-relaxed border-[1.5px] border-charcoal rounded-2xl ${
             isAi
-              ? "bg-gray-100 text-gray-800 rounded-tl-sm"
-              : "bg-blue-50 text-gray-800 rounded-tr-sm"
+              ? "bg-lavender-pale text-charcoal"
+              : "bg-surface-container text-charcoal"
           }`}
         >
           {segment.text}
           {!segment.isFinal && (
-            <span className="inline-block w-[2px] h-3.5 ml-0.5 bg-gray-400 animate-pulse align-text-bottom" />
+            <span className="inline-block w-[2px] h-3.5 ml-0.5 bg-charcoal animate-pulse align-text-bottom" />
           )}
         </div>
       </div>
@@ -137,25 +135,25 @@ function TypingIndicator({ speaker }: { speaker: "ai" | "candidate" }) {
   return (
     <div className={`flex gap-2.5 ${isAi ? "flex-row" : "flex-row-reverse"}`}>
       <div
-        className={`w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 mt-1 ${
-          isAi ? "bg-purple-100" : "bg-blue-100"
+        className={`w-7 h-7 border-[1.5px] border-charcoal flex items-center justify-center flex-shrink-0 mt-1 rounded-full ${
+          isAi ? "bg-lavender-light" : "bg-surface-container"
         }`}
       >
         {isAi ? (
-          <Bot className="w-3.5 h-3.5 text-purple-600" />
+          <Bot className="w-3.5 h-3.5 text-lavender" />
         ) : (
-          <User className="w-3.5 h-3.5 text-blue-600" />
+          <User className="w-3.5 h-3.5 text-charcoal" />
         )}
       </div>
       <div
-        className={`rounded-2xl px-4 py-2.5 ${
-          isAi ? "bg-gray-100 rounded-tl-sm" : "bg-blue-50 rounded-tr-sm"
+        className={`px-4 py-2.5 border-[1.5px] border-charcoal rounded-2xl ${
+          isAi ? "bg-lavender-pale" : "bg-surface-container"
         }`}
       >
         <div className="flex items-center gap-1">
-          <span className="w-1.5 h-1.5 rounded-full bg-gray-400 animate-bounce [animation-delay:0ms]" />
-          <span className="w-1.5 h-1.5 rounded-full bg-gray-400 animate-bounce [animation-delay:150ms]" />
-          <span className="w-1.5 h-1.5 rounded-full bg-gray-400 animate-bounce [animation-delay:300ms]" />
+          <span className="w-1.5 h-1.5 bg-charcoal rounded-full animate-bounce [animation-delay:0ms]" />
+          <span className="w-1.5 h-1.5 bg-charcoal rounded-full animate-bounce [animation-delay:150ms]" />
+          <span className="w-1.5 h-1.5 bg-charcoal rounded-full animate-bounce [animation-delay:300ms]" />
         </div>
       </div>
     </div>
@@ -172,15 +170,11 @@ export default function TranscriptViewer({
 
   const merged = useMemo(() => mergeEntries(entries), [entries]);
 
-  // Separate live segments by speaker, filtering out any whose text
-  // already appears in the polled transcript (dedup safety net)
   const aiLive: LiveSegment[] = [];
   const candidateLive: LiveSegment[] = [];
   if (liveSegments) {
-    // Build a set of existing transcript content for fast lookup
     const existingContent = new Set(entries.map((e) => e.content?.trim()));
     liveSegments.forEach((seg) => {
-      // Skip finalized segments whose content is already in the transcript
       if (seg.isFinal && existingContent.has(seg.text?.trim())) return;
       if (seg.speaker === "ai") aiLive.push(seg);
       else candidateLive.push(seg);
@@ -197,7 +191,7 @@ export default function TranscriptViewer({
 
   if (merged.length === 0 && !hasLiveContent && !aiSpeaking && !candidateSpeaking) {
     return (
-      <div className="text-center text-gray-400 py-8 text-sm">
+      <div className="text-center text-outline py-8 text-sm font-editorial italic">
         Transcript will appear here as the interview progresses...
       </div>
     );
@@ -209,7 +203,6 @@ export default function TranscriptViewer({
         <MessageBubble key={entry.id} entry={entry} />
       ))}
 
-      {/* Live streaming transcription */}
       {aiLive.map((seg) => (
         <LiveBubble key={`live-ai-${seg.id}`} segment={seg} />
       ))}
@@ -217,7 +210,6 @@ export default function TranscriptViewer({
         <LiveBubble key={`live-cand-${seg.id}`} segment={seg} />
       ))}
 
-      {/* Typing dots when speaking but no transcription yet */}
       {showAiDots && <TypingIndicator speaker="ai" />}
       {showCandidateDots && <TypingIndicator speaker="candidate" />}
 

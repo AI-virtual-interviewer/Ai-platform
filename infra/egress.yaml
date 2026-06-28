@@ -1,7 +1,11 @@
 log_level: info
-api_key: devkey
-api_secret: secret
+api_key: APIzK9x4mPqR2wN7
+api_secret: Lk8sT3vY6bJ1cF4hG7kM0nQ5rU2xA9dW3eI6jL8o
 ws_url: ws://livekit:7880
+
+redis:
+  address: redis:6379
+  password: redis_secure_pass_2026
 
 s3:
   access_key: minioadmin
