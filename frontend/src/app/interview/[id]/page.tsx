@@ -121,7 +121,7 @@ export default function InterviewPage() {
       <div className="flex items-center justify-center min-h-[80vh]">
         <div className="text-center">
           <Loader2 className="w-10 h-10 animate-spin text-primary mx-auto mb-4" />
-          <p className="text-gray-500">Connecting to interview room...</p>
+          <p className="text-ink-secondary">Connecting to interview room...</p>
         </div>
       </div>
     );
@@ -131,7 +131,7 @@ export default function InterviewPage() {
     return (
       <div className="flex items-center justify-center min-h-[80vh]">
         <div className="text-center">
-          <p className="text-red-500 mb-4">{error}</p>
+          <p className="text-danger mb-4">{error}</p>
           <button onClick={() => router.push("/practice")} className="text-primary hover:underline">
             Back to Practice
           </button>
@@ -145,28 +145,28 @@ export default function InterviewPage() {
   }
 
   return (
-    <div className="h-[calc(100vh-64px)] bg-gray-950 flex">
+    <div className="h-[calc(100vh-64px)] bg-night flex">
       {/* Main video area */}
       <div className="flex-1 flex flex-col">
         {/* Top bar */}
-        <div className="flex items-center justify-between px-6 py-3 bg-gray-900 border-b border-gray-800">
+        <div className="flex items-center justify-between px-6 py-3 bg-night-panel border-b border-night-edge">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 bg-purple-600 rounded-full flex items-center justify-center">
+            <div className="w-8 h-8 bg-primary rounded-full flex items-center justify-center">
               <Bot className="w-4 h-4 text-white" />
             </div>
             <div>
               <p className="text-white text-sm font-medium">AI Interviewer</p>
-              <p className="text-green-400 text-xs">Connected</p>
+              <p className="text-emerald-400 text-xs">Connected</p>
             </div>
           </div>
           <div className="flex items-center gap-4">
             {questionCount > 0 && (
-              <div className="flex items-center gap-1.5 text-purple-400">
+              <div className="flex items-center gap-1.5 text-rose">
                 <ListChecks className="w-4 h-4" />
                 <span className="text-sm font-medium">Q{currentQuestion}</span>
               </div>
             )}
-            <div className="flex items-center gap-2 text-gray-400">
+            <div className="flex items-center gap-2 text-white/50">
               <Clock className="w-4 h-4" />
               <span className="text-sm font-mono">{formatElapsed(elapsed)}</span>
             </div>
@@ -199,9 +199,9 @@ export default function InterviewPage() {
       </div>
 
       {/* Transcript sidebar */}
-      <div className="w-96 bg-white border-l border-gray-200 flex flex-col">
-        <div className="px-4 py-3 border-b border-gray-200">
-          <h3 className="font-semibold text-gray-900">Live Transcript</h3>
+      <div className="w-96 bg-white border-l border-line flex flex-col">
+        <div className="px-4 py-3 border-b border-line">
+          <h3 className="text-xs font-bold uppercase tracking-label text-ink-muted">Live Transcript</h3>
         </div>
         <div className="flex-1 overflow-y-auto p-4">
           <TranscriptViewer
@@ -309,28 +309,28 @@ function PreInterviewBriefing({ onConsent, onCancel }: { onConsent: () => void; 
 
   return (
     <div className="flex items-center justify-center min-h-[80vh]">
-      <div className="max-w-lg w-full bg-white rounded-2xl shadow-xl p-8 space-y-6">
+      <div className="max-w-lg w-full bg-white rounded-card border border-line-brand shadow-card p-8 space-y-6">
         <div className="text-center">
-          <div className="w-12 h-12 bg-purple-100 rounded-full flex items-center justify-center mx-auto mb-3">
-            <Bot className="w-6 h-6 text-purple-600" />
+          <div className="w-12 h-12 bg-primary-light rounded-full flex items-center justify-center mx-auto mb-3">
+            <Bot className="w-6 h-6 text-primary" />
           </div>
-          <h2 className="text-xl font-bold text-gray-900">Interview Preparation</h2>
-          <p className="text-sm text-gray-500 mt-1">Let's make sure everything is set up</p>
+          <h2 className="font-heading text-xl font-semibold text-ink">Interview Preparation</h2>
+          <p className="text-sm text-ink-secondary mt-1">Let's make sure everything is set up</p>
         </div>
 
         {/* Camera preview */}
-        <div className="relative bg-gray-900 rounded-xl overflow-hidden aspect-video">
+        <div className="relative bg-night-panel rounded-xl overflow-hidden aspect-video">
           {videoStream ? (
             <video ref={videoRef} autoPlay muted playsInline className="w-full h-full object-cover mirror" style={{ transform: "scaleX(-1)" }} />
           ) : (
-            <div className="w-full h-full flex items-center justify-center text-gray-500">
+            <div className="w-full h-full flex items-center justify-center text-white/40">
               <Camera className="w-10 h-10" />
             </div>
           )}
           {/* Audio level bar */}
-          <div className="absolute bottom-3 left-3 right-3 h-1.5 bg-gray-700 rounded-full overflow-hidden">
+          <div className="absolute bottom-3 left-3 right-3 h-1.5 bg-white/20 rounded-full overflow-hidden">
             <div
-              className="h-full bg-green-400 rounded-full transition-all duration-75"
+              className="h-full bg-success rounded-full transition-all duration-75"
               style={{ width: `${Math.min(audioLevel * 500, 100)}%` }}
             />
           </div>
@@ -338,41 +338,41 @@ function PreInterviewBriefing({ onConsent, onCancel }: { onConsent: () => void; 
 
         {/* Device status */}
         <div className="flex gap-4">
-          <div className="flex-1 flex items-center gap-2 px-3 py-2 rounded-lg bg-gray-50">
-            <Mic className="w-4 h-4 text-gray-500" />
-            <span className="text-sm text-gray-700">Microphone</span>
+          <div className="flex-1 flex items-center gap-2 px-3 py-2 rounded-lg bg-cream">
+            <Mic className="w-4 h-4 text-ink-muted" />
+            <span className="text-sm text-ink">Microphone</span>
             <span className="ml-auto">
               {micOk === null ? (
-                <Loader2 className="w-4 h-4 animate-spin text-gray-400" />
+                <Loader2 className="w-4 h-4 animate-spin text-ink-faint" />
               ) : micOk ? (
-                <CheckCircle2 className="w-4 h-4 text-green-500" />
+                <CheckCircle2 className="w-4 h-4 text-success" />
               ) : (
-                <AlertCircle className="w-4 h-4 text-red-500" />
+                <AlertCircle className="w-4 h-4 text-danger" />
               )}
             </span>
           </div>
-          <div className="flex-1 flex items-center gap-2 px-3 py-2 rounded-lg bg-gray-50">
-            <Camera className="w-4 h-4 text-gray-500" />
-            <span className="text-sm text-gray-700">Camera</span>
+          <div className="flex-1 flex items-center gap-2 px-3 py-2 rounded-lg bg-cream">
+            <Camera className="w-4 h-4 text-ink-muted" />
+            <span className="text-sm text-ink">Camera</span>
             <span className="ml-auto">
               {camOk === null ? (
-                <Loader2 className="w-4 h-4 animate-spin text-gray-400" />
+                <Loader2 className="w-4 h-4 animate-spin text-ink-faint" />
               ) : camOk ? (
-                <CheckCircle2 className="w-4 h-4 text-green-500" />
+                <CheckCircle2 className="w-4 h-4 text-success" />
               ) : (
-                <AlertCircle className="w-4 h-4 text-yellow-500" />
+                <AlertCircle className="w-4 h-4 text-warning" />
               )}
             </span>
           </div>
         </div>
 
         {/* Tips */}
-        <div className="bg-purple-50 rounded-xl p-4">
+        <div className="bg-cream rounded-xl p-4">
           <div className="flex items-center gap-2 mb-2">
-            <Lightbulb className="w-4 h-4 text-purple-600" />
-            <span className="text-sm font-semibold text-purple-900">Interview Tips</span>
+            <Lightbulb className="w-4 h-4 text-primary" />
+            <span className="text-xs font-bold uppercase tracking-label text-primary">Interview Tips</span>
           </div>
-          <ul className="text-xs text-purple-800 space-y-1">
+          <ul className="text-xs text-ink-secondary space-y-1">
             <li>Speak naturally — take your time to think before answering</li>
             <li>It's OK to ask the interviewer to repeat or clarify a question</li>
             <li>Use specific examples from your experience (STAR method)</li>
@@ -381,7 +381,7 @@ function PreInterviewBriefing({ onConsent, onCancel }: { onConsent: () => void; 
         </div>
 
         {/* Consent fine print */}
-        <p className="text-[11px] text-gray-400 text-center leading-relaxed">
+        <p className="text-[11px] text-ink-faint text-center leading-relaxed">
           By proceeding, you consent to audio/video capture, AI-powered transcription and evaluation.
           Your data can be deleted anytime from your dashboard.
         </p>
@@ -390,14 +390,14 @@ function PreInterviewBriefing({ onConsent, onCancel }: { onConsent: () => void; 
         <div className="flex gap-3">
           <button
             onClick={onCancel}
-            className="flex-1 px-4 py-2.5 border border-gray-300 rounded-xl text-gray-700 hover:bg-gray-50 transition text-sm"
+            className="flex-1 px-4 py-2.5 border border-line rounded-lg text-ink hover:bg-cream transition text-sm"
           >
             Cancel
           </button>
           <button
             onClick={onConsent}
             disabled={checking && !deviceReady}
-            className="flex-1 px-4 py-2.5 bg-primary text-white rounded-xl hover:bg-primary-dark transition text-sm font-semibold disabled:opacity-50"
+            className="flex-1 px-4 py-2.5 bg-primary text-white rounded-lg shadow-btn hover:bg-primary-dark transition text-sm font-semibold disabled:opacity-50"
           >
             Start Interview
           </button>

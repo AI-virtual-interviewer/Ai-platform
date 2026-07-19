@@ -3,28 +3,50 @@
 @tailwind utilities;
 
 :root {
-  --primary: #2563eb;
-  --primary-dark: #1d4ed8;
-  --primary-light: #dbeafe;
-  --accent: #7c3aed;
-  --accent-light: #ede9fe;
-  --success: #059669;
-  --warning: #d97706;
-  --danger: #dc2626;
+  --primary: #512e2e;
+  --primary-dark: #3f2323;
+  --primary-light: #eae7e9;
+  --accent: #512e2e;
+  --accent-light: #eae7e9;
+  --cream: #f3f0eb;
+  --surface: #ffffff;
+  --surface-alt: #eae7e1;
+  --surface-sunken: #e0ddd5;
+  --ink: #2c2a26;
+  --ink-secondary: #45464d;
+  --line: #d9d6ce;
+  --success: #4a7c59;
+  --warning: #b45309;
+  --danger: #ba1a1a;
 }
 
 body {
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  background-color: var(--cream);
+  color: var(--ink);
   -webkit-font-smoothing: antialiased;
+}
+
+/* Warm-dark LiveKit theme so the interview room matches the brand */
+[data-lk-theme="default"] {
+  --lk-bg: #1e1613;
+  --lk-bg-secondary: #2c2a26;
+  --lk-bg-tertiary: #3a2f2b;
+  --lk-fg: #f3f0eb;
+  --lk-accent-bg: #512e2e;
+  --lk-accent-fg: #f3f0eb;
+  --lk-danger: #ba1a1a;
 }
 
 @layer utilities {
   .gradient-primary {
-    background: linear-gradient(135deg, #1e1b4b 0%, #312e81 30%, #2563eb 70%, #0ea5e9 100%);
+    background: linear-gradient(135deg, #2c1a1a 0%, #512e2e 45%, #6b4040 75%, #8a5a52 100%);
   }
   .gradient-text {
-    background: linear-gradient(90deg, #60a5fa, #a78bfa, #c084fc);
+    background: linear-gradient(90deg, #c4a09a, #d9b8ae, #eae7e1);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
+  }
+  .text-label {
+    @apply text-xs font-bold uppercase tracking-label;
   }
 }

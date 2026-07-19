@@ -5,6 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { register } from "@/lib/api";
 import { setToken, setUser } from "@/lib/auth";
+import Button from "@/components/ui/button";
+import Input from "@/components/ui/input";
+import Label from "@/components/ui/label";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -32,47 +35,51 @@ export default function RegisterPage() {
 
   return (
     <div>
-      <h2 className="text-xl font-semibold mb-6">Create your account</h2>
+      <h2 className="font-heading text-xl font-semibold text-ink mb-1 text-center">
+        Create your account
+      </h2>
+      <p className="text-sm text-ink-secondary text-center mb-8">
+        Start practicing in minutes
+      </p>
       {error && (
-        <div className="bg-red-50 text-red-600 text-sm p-3 rounded-lg mb-4">{error}</div>
+        <div className="bg-danger-light text-danger text-sm p-3 rounded-lg mb-4">{error}</div>
       )}
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-6">
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Full Name</label>
-          <input
+          <Label className="mb-2">Full Name</Label>
+          <Input
             type="text"
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             required
-            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition"
             placeholder="John Doe"
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
-          <input
+          <Label className="mb-2">Email</Label>
+          <Input
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
-            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition"
             placeholder="you@example.com"
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
-          <input
+          <Label className="mb-2">Password</Label>
+          <Input
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
             minLength={8}
-            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition"
             placeholder="Minimum 8 characters"
           />
         </div>
-        <div className="bg-gray-50 border border-gray-200 rounded-lg p-3 text-xs text-gray-600 space-y-1">
-          <p className="font-medium text-gray-700">By creating an account, you agree to:</p>
+        <div className="bg-surface-alt border border-line rounded-lg p-3 text-xs text-ink-secondary space-y-1">
+          <p className="font-bold uppercase tracking-label text-primary">
+            By creating an account, you agree to:
+          </p>
           <ul className="list-disc ml-4 space-y-0.5">
             <li>Your voice will be recorded and transcribed during interviews using third-party AI services (Deepgram for speech-to-text)</li>
             <li>Interview transcripts will be processed by AI models (Google Gemini / Groq) for evaluation</li>
@@ -80,17 +87,13 @@ export default function RegisterPage() {
             <li>You can delete your account and all associated data at any time from your profile</li>
           </ul>
         </div>
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full bg-primary text-white font-semibold py-2.5 rounded-lg hover:bg-primary-dark transition disabled:opacity-50"
-        >
+        <Button type="submit" disabled={loading} className="w-full py-3.5">
           {loading ? "Creating account..." : "Create Account"}
-        </button>
+        </Button>
       </form>
-      <p className="text-sm text-gray-500 text-center mt-6">
+      <p className="text-sm text-ink-secondary text-center mt-8 pt-6 border-t border-line-soft">
         Already have an account?{" "}
-        <Link href="/login" className="text-primary font-medium hover:underline">
+        <Link href="/login" className="text-primary font-bold hover:underline">
           Sign in
         </Link>
       </p>

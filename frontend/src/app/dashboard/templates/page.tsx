@@ -3,6 +3,9 @@
 import { useEffect, useState } from "react";
 import { getTemplates } from "@/lib/api";
 import { Loader2, Plus, Edit2, Clock, BarChart3 } from "lucide-react";
+import Card from "@/components/ui/card";
+import Badge from "@/components/ui/badge";
+import Button from "@/components/ui/button";
 
 export default function TemplatesPage() {
   const [templates, setTemplates] = useState<any[]>([]);
@@ -26,36 +29,38 @@ export default function TemplatesPage() {
     <div className="max-w-6xl mx-auto px-4 py-12">
       <div className="flex items-center justify-between mb-8">
         <div>
-          <h1 className="text-3xl font-bold">Interview Templates</h1>
-          <p className="text-gray-500 mt-1">Manage your interview question sets</p>
+          <h1 className="font-heading text-4xl font-semibold tracking-tight text-primary">
+            Interview Templates
+          </h1>
+          <p className="text-ink-secondary mt-1">Manage your interview question sets</p>
         </div>
-        <button className="flex items-center gap-2 bg-primary text-white px-4 py-2.5 rounded-lg hover:bg-primary-dark transition text-sm">
+        <Button size="sm" className="py-2.5">
           <Plus className="w-4 h-4" /> Create Template
-        </button>
+        </Button>
       </div>
 
       <div className="grid md:grid-cols-2 gap-4">
         {templates.map((t) => (
-          <div key={t.id} className="bg-white border border-gray-200 rounded-xl p-6 hover:shadow-md transition">
+          <Card key={t.id} className="hover:border-line-brand transition">
             <div className="flex justify-between items-start mb-3">
-              <h3 className="font-semibold">{t.title}</h3>
-              <button className="text-gray-400 hover:text-primary">
+              <h3 className="font-heading font-semibold text-ink">{t.title}</h3>
+              <button className="text-ink-faint hover:text-primary">
                 <Edit2 className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-sm text-gray-500 mb-4">{t.roleType} - {t.difficulty}</p>
-            <div className="flex items-center gap-4 text-xs text-gray-400">
+            <p className="text-sm text-ink-secondary mb-4">{t.roleType} - {t.difficulty}</p>
+            <div className="flex items-center gap-4 text-xs text-ink-muted">
               <span className="flex items-center gap-1">
                 <Clock className="w-3.5 h-3.5" /> {t.durationMinutes} min
               </span>
               <span className="flex items-center gap-1">
                 <BarChart3 className="w-3.5 h-3.5" /> {(t.questions as any[])?.length || 0} questions
               </span>
-              <span className={`px-2 py-0.5 rounded-full ${t.isPublic ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-600"}`}>
+              <Badge tone={t.isPublic ? "success" : "neutral"}>
                 {t.isPublic ? "Public" : "Private"}
-              </span>
+              </Badge>
             </div>
-          </div>
+          </Card>
         ))}
       </div>
     </div>

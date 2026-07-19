@@ -44,8 +44,9 @@ export default function AiAvatar({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    const maybeCtx = canvas.getContext("2d");
+    if (!maybeCtx) return;
+    const ctx: CanvasRenderingContext2D = maybeCtx;
 
     const dpr = window.devicePixelRatio || 1;
     const rect = canvas.getBoundingClientRect();
@@ -63,7 +64,7 @@ export default function AiAvatar({
     function draw() {
       ctx.clearRect(0, 0, W, H);
 
-      let dataArray: Uint8Array | null = null;
+      let dataArray: Uint8Array<ArrayBuffer> | null = null;
       if (analyserRef.current) {
         dataArray = new Uint8Array(analyserRef.current.frequencyBinCount);
         analyserRef.current.getByteFrequencyData(dataArray);
@@ -87,8 +88,8 @@ export default function AiAvatar({
           centerX, centerY, baseRadius,
           centerX, centerY, glowRadius
         );
-        gradient.addColorStop(0, `rgba(139, 92, 246, ${0.15 + level * 0.2})`);
-        gradient.addColorStop(1, "rgba(139, 92, 246, 0)");
+        gradient.addColorStop(0, `rgba(196, 160, 154, ${0.15 + level * 0.2})`);
+        gradient.addColorStop(1, "rgba(196, 160, 154, 0)");
         ctx.fillStyle = gradient;
         ctx.beginPath();
         ctx.arc(centerX, centerY, glowRadius, 0, Math.PI * 2);
@@ -100,8 +101,8 @@ export default function AiAvatar({
         centerX - 5, centerY - 5, 0,
         centerX, centerY, baseRadius
       );
-      cGrad.addColorStop(0, "#7c3aed");
-      cGrad.addColorStop(1, "#4c1d95");
+      cGrad.addColorStop(0, "#6b4040");
+      cGrad.addColorStop(1, "#3f2323");
       ctx.fillStyle = cGrad;
       ctx.beginPath();
       ctx.arc(centerX, centerY, baseRadius, 0, Math.PI * 2);
@@ -133,7 +134,7 @@ export default function AiAvatar({
         const y2 = centerY + Math.sin(angle) * outerR;
 
         const alpha = isSpeaking ? 0.5 + (barHeight / 35) * 0.5 : 0.3;
-        ctx.strokeStyle = `rgba(196, 181, 253, ${alpha})`;
+        ctx.strokeStyle = `rgba(217, 184, 174, ${alpha})`;
         ctx.lineWidth = 2.5;
         ctx.lineCap = "round";
         ctx.beginPath();
@@ -157,7 +158,7 @@ export default function AiAvatar({
   }, [isSpeaking]);
 
   return (
-    <div className="relative w-full h-full bg-gradient-to-br from-gray-800 to-gray-900 rounded-xl overflow-hidden">
+    <div className="relative w-full h-full bg-gradient-to-br from-night-edge to-night rounded-xl overflow-hidden">
       <canvas
         ref={canvasRef}
         className="w-full h-full"
@@ -165,8 +166,8 @@ export default function AiAvatar({
       />
       {isSpeaking && (
         <div className="absolute bottom-2 left-2 flex items-center gap-1.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
-          <span className="text-[10px] text-green-400 font-medium">Speaking</span>
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+          <span className="text-[10px] text-emerald-400 font-medium">Speaking</span>
         </div>
       )}
     </div>
