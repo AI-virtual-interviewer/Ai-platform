@@ -46,7 +46,4 @@ body {
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
   }
-  .text-label {
-    @apply text-xs font-bold uppercase tracking-label;
-  }
 }

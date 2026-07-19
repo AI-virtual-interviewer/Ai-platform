@@ -9,6 +9,7 @@ import Link from "next/link";
 import Card from "@/components/ui/card";
 import Badge from "@/components/ui/badge";
 import SectionLabel from "@/components/ui/section-label";
+import Stat from "@/components/ui/stat";
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -56,10 +57,7 @@ export default function DashboardPage() {
             <div className="w-10 h-10 bg-surface-alt rounded-lg flex items-center justify-center mb-3">
               {stat.icon}
             </div>
-            <p className="font-heading text-2xl font-semibold text-primary">{stat.value}</p>
-            <p className="text-[11px] font-bold uppercase tracking-label text-ink-muted mt-1">
-              {stat.label}
-            </p>
+            <Stat label={stat.label} value={stat.value} />
           </Card>
         ))}
       </div>
