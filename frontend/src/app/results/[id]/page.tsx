@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { getSession, getTranscript } from "@/lib/api";
 import { isAuthenticated } from "@/lib/auth";
@@ -8,6 +8,11 @@ import EvaluationCard from "@/components/evaluation-card";
 import TranscriptViewer from "@/components/transcript-viewer";
 import { Loader2, ArrowLeft, RotateCcw, Bot, User } from "lucide-react";
 import Link from "next/link";
+import Card from "@/components/ui/card";
+import SectionLabel from "@/components/ui/section-label";
+
+const POLL_INTERVAL = 3000;
+const MAX_POLL_DURATION = 120000;
 
 export default function ResultsPage() {
   const { id } = useParams<{ id: string }>();
@@ -15,6 +20,17 @@ export default function ResultsPage() {
   const [data, setData] = useState<any>(null);
   const [transcript, setTranscript] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [evaluationLoading, setEvaluationLoading] = useState(false);
+  const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const startTimeRef = useRef<number>(0);
+
+  const stopPolling = useCallback(() => {
+    if (pollingRef.current) {
+      clearInterval(pollingRef.current);
+      pollingRef.current = null;
+    }
+    setEvaluationLoading(false);
+  }, []);
 
   useEffect(() => {
     if (!isAuthenticated()) {
@@ -26,9 +42,29 @@ export default function ResultsPage() {
       .then(([sessionData, transcriptData]) => {
         setData(sessionData);
         setTranscript(transcriptData.transcript);
+
+        if (!sessionData.evaluation) {
+          setEvaluationLoading(true);
+          startTimeRef.current = Date.now();
+          pollingRef.current = setInterval(async () => {
+            if (Date.now() - startTimeRef.current > MAX_POLL_DURATION) {
+              stopPolling();
+              return;
+            }
+            try {
+              const updated = await getSession(id);
+              if (updated.evaluation) {
+                setData(updated);
+                stopPolling();
+              }
+            } catch {}
+          }, POLL_INTERVAL);
+        }
       })
       .finally(() => setLoading(false));
-  }, [id, router]);
+
+    return () => stopPolling();
+  }, [id, router, stopPolling]);
 
   if (loading) {
     return (
@@ -42,18 +78,20 @@ export default function ResultsPage() {
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-12">
-      <Link href="/practice" className="flex items-center gap-1 text-sm text-gray-500 hover:text-primary mb-6">
+      <Link href="/practice" className="flex items-center gap-1 text-sm text-ink-muted hover:text-primary mb-6">
         <ArrowLeft className="w-4 h-4" /> Back to Practice
       </Link>
 
       <div className="flex items-start justify-between mb-8">
         <div>
-          <h1 className="text-3xl font-bold mb-2">Interview Results</h1>
-          <p className="text-gray-500">{template?.title || "Interview"}</p>
+          <h1 className="font-heading text-4xl font-semibold tracking-tight text-primary mb-2">
+            Interview Results
+          </h1>
+          <p className="text-ink-secondary">{template?.title || "Interview"}</p>
         </div>
         <Link
           href="/practice"
-          className="flex items-center gap-2 bg-primary text-white px-4 py-2 rounded-lg hover:bg-primary-dark transition text-sm"
+          className="flex items-center gap-2 bg-primary text-white font-semibold px-4 py-2 rounded-lg shadow-btn hover:bg-primary-dark transition text-sm"
         >
           <RotateCcw className="w-4 h-4" /> Practice Again
         </Link>
@@ -61,24 +99,34 @@ export default function ResultsPage() {
 
       {/* Evaluation */}
       {evaluation ? (
-        <div className="bg-white border border-gray-200 rounded-2xl p-8 mb-8">
-          <h2 className="text-xl font-semibold mb-6">Your Score</h2>
+        <Card className="p-8 mb-8">
+          <SectionLabel className="mb-6">Your Score</SectionLabel>
           <EvaluationCard evaluation={evaluation} />
-        </div>
+        </Card>
+      ) : evaluationLoading ? (
+        <Card className="p-8 mb-8">
+          <div className="flex flex-col items-center justify-center py-8 gap-4">
+            <Loader2 className="w-10 h-10 animate-spin text-primary" />
+            <div className="text-center">
+              <p className="text-lg font-medium text-ink">Analyzing your interview...</p>
+              <p className="text-sm text-ink-muted mt-1">Our AI is evaluating your performance. This usually takes 10–20 seconds.</p>
+            </div>
+          </div>
+        </Card>
       ) : (
-        <div className="bg-yellow-50 border border-yellow-200 rounded-2xl p-8 mb-8 text-center">
-          <p className="text-yellow-700">Evaluation is being processed. Refresh in a few moments.</p>
+        <div className="bg-warning-light border border-warning/30 rounded-card p-8 mb-8 text-center">
+          <p className="text-warning">Evaluation timed out. Please refresh the page to try again.</p>
         </div>
       )}
 
       {/* Transcript */}
-      <div className="bg-white border border-gray-200 rounded-2xl p-8">
-        <h2 className="text-xl font-semibold mb-6">Transcript</h2>
+      <Card className="p-8">
+        <SectionLabel className="mb-6">Transcript</SectionLabel>
         <GroupedTranscript entries={transcript} />
-      </div>
+      </Card>
 
       {/* Session info */}
-      <div className="mt-6 text-sm text-gray-400 text-center">
+      <div className="mt-6 text-xs text-ink-faint text-center">
         Session: {session?.id} | Status: {session?.status} |{" "}
         {session?.startedAt && new Date(session.startedAt).toLocaleString()}
       </div>
@@ -105,7 +153,7 @@ function mergeConsecutive(entries: any[]) {
 
 function GroupedTranscript({ entries }: { entries: any[] }) {
   if (!entries || entries.length === 0) {
-    return <p className="text-gray-400 text-sm text-center py-4">No transcript available.</p>;
+    return <p className="text-ink-faint text-sm text-center py-4">No transcript available.</p>;
   }
 
   const merged = mergeConsecutive(entries);
@@ -132,11 +180,11 @@ function GroupedTranscript({ entries }: { entries: any[] }) {
       {groups.map((group, gi) => (
         <div key={gi}>
           <div className="flex items-center gap-2 mb-3">
-            <div className="h-px flex-1 bg-gray-200" />
-            <span className="text-xs text-gray-400 font-medium px-2 whitespace-nowrap">
+            <div className="h-px flex-1 bg-line" />
+            <span className="text-[11px] text-ink-muted font-bold uppercase tracking-label px-2 whitespace-nowrap">
               {group.label}
             </span>
-            <div className="h-px flex-1 bg-gray-200" />
+            <div className="h-px flex-1 bg-line" />
           </div>
           <div className="space-y-3">
             {group.entries.map((entry: any) => {
@@ -145,24 +193,24 @@ function GroupedTranscript({ entries }: { entries: any[] }) {
                 <div key={entry.id} className={`flex gap-2.5 ${isAi ? "flex-row" : "flex-row-reverse"}`}>
                   <div
                     className={`w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 mt-1 ${
-                      isAi ? "bg-purple-100" : "bg-blue-100"
+                      isAi ? "bg-primary-light" : "bg-surface-alt"
                     }`}
                   >
                     {isAi ? (
-                      <Bot className="w-3.5 h-3.5 text-purple-600" />
+                      <Bot className="w-3.5 h-3.5 text-primary" />
                     ) : (
-                      <User className="w-3.5 h-3.5 text-blue-600" />
+                      <User className="w-3.5 h-3.5 text-ink-secondary" />
                     )}
                   </div>
                   <div className="max-w-[82%]">
-                    <span className={`text-[11px] font-medium ${isAi ? "text-purple-600" : "text-blue-600"}`}>
+                    <span className={`text-[11px] font-semibold ${isAi ? "text-primary" : "text-ink-secondary"}`}>
                       {isAi ? "Alex" : "Candidate"}
                     </span>
                     <div
                       className={`mt-0.5 rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${
                         isAi
-                          ? "bg-gray-50 text-gray-800 rounded-tl-sm"
-                          : "bg-blue-50 text-gray-800 rounded-tr-sm"
+                          ? "bg-cream text-ink rounded-tl-sm"
+                          : "bg-primary-light text-ink rounded-tr-sm"
                       }`}
                     >
                       {entry.content}

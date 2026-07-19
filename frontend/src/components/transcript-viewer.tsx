@@ -55,39 +55,45 @@ function mergeEntries(entries: TranscriptEntry[]): MergedEntry[] {
   return merged;
 }
 
+function Avatar({ isAi }: { isAi: boolean }) {
+  return (
+    <div
+      className={`w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 mt-1 ${
+        isAi ? "bg-primary-light" : "bg-surface-alt"
+      }`}
+    >
+      {isAi ? (
+        <Bot className="w-3.5 h-3.5 text-primary" />
+      ) : (
+        <User className="w-3.5 h-3.5 text-ink-secondary" />
+      )}
+    </div>
+  );
+}
+
+const bubbleClass = (isAi: boolean) =>
+  `rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${
+    isAi
+      ? "bg-cream text-ink rounded-tl-sm"
+      : "bg-primary-light text-ink rounded-tr-sm"
+  }`;
+
+const nameClass = (isAi: boolean) =>
+  `text-[11px] font-semibold ${isAi ? "text-primary" : "text-ink-secondary"}`;
+
 function MessageBubble({ entry }: { entry: MergedEntry }) {
   const isAi = entry.speaker === "ai";
   return (
     <div className={`flex gap-2.5 ${isAi ? "flex-row" : "flex-row-reverse"}`}>
-      <div
-        className={`w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 mt-1 ${
-          isAi ? "bg-purple-100" : "bg-blue-100"
-        }`}
-      >
-        {isAi ? (
-          <Bot className="w-3.5 h-3.5 text-purple-600" />
-        ) : (
-          <User className="w-3.5 h-3.5 text-blue-600" />
-        )}
-      </div>
+      <Avatar isAi={isAi} />
       <div className="max-w-[82%] space-y-0.5">
         <div className="flex items-center gap-2 mb-0.5">
-          <span className={`text-[11px] font-medium ${isAi ? "text-purple-600" : "text-blue-600"}`}>
-            {isAi ? "Alex" : "You"}
-          </span>
-          <span className="text-[10px] text-gray-400">
+          <span className={nameClass(isAi)}>{isAi ? "Alex" : "You"}</span>
+          <span className="text-[10px] text-ink-faint">
             {formatTime(entry.timestampMs)}
           </span>
         </div>
-        <div
-          className={`rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${
-            isAi
-              ? "bg-gray-100 text-gray-800 rounded-tl-sm"
-              : "bg-blue-50 text-gray-800 rounded-tr-sm"
-          }`}
-        >
-          {entry.content}
-        </div>
+        <div className={bubbleClass(isAi)}>{entry.content}</div>
       </div>
     </div>
   );
@@ -97,34 +103,16 @@ function LiveBubble({ segment }: { segment: LiveSegment }) {
   const isAi = segment.speaker === "ai";
   return (
     <div className={`flex gap-2.5 ${isAi ? "flex-row" : "flex-row-reverse"}`}>
-      <div
-        className={`w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 mt-1 ${
-          isAi ? "bg-purple-100" : "bg-blue-100"
-        }`}
-      >
-        {isAi ? (
-          <Bot className="w-3.5 h-3.5 text-purple-600" />
-        ) : (
-          <User className="w-3.5 h-3.5 text-blue-600" />
-        )}
-      </div>
+      <Avatar isAi={isAi} />
       <div className="max-w-[82%] space-y-0.5">
         <div className="flex items-center gap-2 mb-0.5">
-          <span className={`text-[11px] font-medium ${isAi ? "text-purple-600" : "text-blue-600"}`}>
-            {isAi ? "Alex" : "You"}
-          </span>
-          <span className="text-[10px] text-green-500 font-medium">live</span>
+          <span className={nameClass(isAi)}>{isAi ? "Alex" : "You"}</span>
+          <span className="text-[10px] text-success font-medium">live</span>
         </div>
-        <div
-          className={`rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${
-            isAi
-              ? "bg-gray-100 text-gray-800 rounded-tl-sm"
-              : "bg-blue-50 text-gray-800 rounded-tr-sm"
-          }`}
-        >
+        <div className={bubbleClass(isAi)}>
           {segment.text}
           {!segment.isFinal && (
-            <span className="inline-block w-[2px] h-3.5 ml-0.5 bg-gray-400 animate-pulse align-text-bottom" />
+            <span className="inline-block w-[2px] h-3.5 ml-0.5 bg-ink-faint animate-pulse align-text-bottom" />
           )}
         </div>
       </div>
@@ -136,26 +124,16 @@ function TypingIndicator({ speaker }: { speaker: "ai" | "candidate" }) {
   const isAi = speaker === "ai";
   return (
     <div className={`flex gap-2.5 ${isAi ? "flex-row" : "flex-row-reverse"}`}>
-      <div
-        className={`w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 mt-1 ${
-          isAi ? "bg-purple-100" : "bg-blue-100"
-        }`}
-      >
-        {isAi ? (
-          <Bot className="w-3.5 h-3.5 text-purple-600" />
-        ) : (
-          <User className="w-3.5 h-3.5 text-blue-600" />
-        )}
-      </div>
+      <Avatar isAi={isAi} />
       <div
         className={`rounded-2xl px-4 py-2.5 ${
-          isAi ? "bg-gray-100 rounded-tl-sm" : "bg-blue-50 rounded-tr-sm"
+          isAi ? "bg-cream rounded-tl-sm" : "bg-primary-light rounded-tr-sm"
         }`}
       >
         <div className="flex items-center gap-1">
-          <span className="w-1.5 h-1.5 rounded-full bg-gray-400 animate-bounce [animation-delay:0ms]" />
-          <span className="w-1.5 h-1.5 rounded-full bg-gray-400 animate-bounce [animation-delay:150ms]" />
-          <span className="w-1.5 h-1.5 rounded-full bg-gray-400 animate-bounce [animation-delay:300ms]" />
+          <span className="w-1.5 h-1.5 rounded-full bg-ink-faint animate-bounce [animation-delay:0ms]" />
+          <span className="w-1.5 h-1.5 rounded-full bg-ink-faint animate-bounce [animation-delay:150ms]" />
+          <span className="w-1.5 h-1.5 rounded-full bg-ink-faint animate-bounce [animation-delay:300ms]" />
         </div>
       </div>
     </div>
@@ -197,7 +175,7 @@ export default function TranscriptViewer({
 
   if (merged.length === 0 && !hasLiveContent && !aiSpeaking && !candidateSpeaking) {
     return (
-      <div className="text-center text-gray-400 py-8 text-sm">
+      <div className="text-center text-ink-faint py-8 text-sm">
         Transcript will appear here as the interview progresses...
       </div>
     );

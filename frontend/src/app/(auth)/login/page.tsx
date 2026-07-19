@@ -5,6 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { login } from "@/lib/api";
 import { setToken, setUser } from "@/lib/auth";
+import Button from "@/components/ui/button";
+import Input from "@/components/ui/input";
+import Label from "@/components/ui/label";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -31,44 +34,43 @@ export default function LoginPage() {
 
   return (
     <div>
-      <h2 className="text-xl font-semibold mb-6">Sign in to your account</h2>
+      <h2 className="font-heading text-xl font-semibold text-ink mb-1 text-center">
+        Welcome back
+      </h2>
+      <p className="text-sm text-ink-secondary text-center mb-8">
+        Sign in to your account
+      </p>
       {error && (
-        <div className="bg-red-50 text-red-600 text-sm p-3 rounded-lg mb-4">{error}</div>
+        <div className="bg-danger-light text-danger text-sm p-3 rounded-lg mb-4">{error}</div>
       )}
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-6">
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
-          <input
+          <Label className="mb-2">Email</Label>
+          <Input
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
-            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition"
             placeholder="you@example.com"
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
-          <input
+          <Label className="mb-2">Password</Label>
+          <Input
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
-            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition"
             placeholder="Enter your password"
           />
         </div>
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full bg-primary text-white font-semibold py-2.5 rounded-lg hover:bg-primary-dark transition disabled:opacity-50"
-        >
+        <Button type="submit" disabled={loading} className="w-full py-3.5">
           {loading ? "Signing in..." : "Sign In"}
-        </button>
+        </Button>
       </form>
-      <p className="text-sm text-gray-500 text-center mt-6">
+      <p className="text-sm text-ink-secondary text-center mt-8 pt-6 border-t border-line-soft">
         Don&apos;t have an account?{" "}
-        <Link href="/register" className="text-primary font-medium hover:underline">
+        <Link href="/register" className="text-primary font-bold hover:underline">
           Sign up
         </Link>
       </p>
