@@ -1,12 +1,28 @@
+import { getAccessToken, setAccessToken } from "./auth";
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
 
-function getToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem("accessToken");
+/**
+ * Obtain a fresh access token using the httpOnly refreshToken cookie.
+ * Returns the new token, or null if the cookie is missing/expired/revoked.
+ */
+export async function refreshAccessToken(): Promise<string | null> {
+  try {
+    const res = await fetch(`${API_URL}/api/v1/auth/refresh`, {
+      method: "POST",
+      credentials: "include",
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    setAccessToken(data.accessToken);
+    return data.accessToken as string;
+  } catch {
+    return null;
+  }
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const token = getToken();
+  const token = getAccessToken();
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...(options.headers as Record<string, string>),
@@ -15,21 +31,18 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
   const res = await fetch(`${API_URL}${path}`, { ...options, headers, credentials: "include" });
 
-  if (res.status === 401 && token) {
-    // Try refresh
-    const refreshRes = await fetch(`${API_URL}/api/v1/auth/refresh`, {
-      method: "POST",
-      credentials: "include",
-    });
-    if (refreshRes.ok) {
-      const data = await refreshRes.json();
-      localStorage.setItem("accessToken", data.accessToken);
-      headers["Authorization"] = `Bearer ${data.accessToken}`;
+  if (res.status === 401) {
+    const newToken = await refreshAccessToken();
+    if (newToken) {
+      headers["Authorization"] = `Bearer ${newToken}`;
       const retryRes = await fetch(`${API_URL}${path}`, { ...options, headers, credentials: "include" });
-      return retryRes.json();
+      if (retryRes.ok) return retryRes.json();
+      const err = await retryRes.json().catch(() => ({ error: "Request failed" }));
+      throw new Error(err.error || `HTTP ${retryRes.status}`);
     }
-    localStorage.removeItem("accessToken");
-    window.location.href = "/login";
+    setAccessToken(null);
+    if (typeof window !== "undefined") window.location.href = "/login";
+    throw new Error("Session expired");
   }
 
   if (!res.ok) {

@@ -1,22 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
-import { getUser, isAuthenticated, logout } from "@/lib/auth";
+import { useAuth } from "@/components/auth-provider";
 import { Mic, LogOut, LayoutDashboard, BookOpen } from "lucide-react";
 
 export default function Navbar() {
-  const pathname = usePathname();
-  const [authed, setAuthed] = useState(false);
-  const [user, setUser] = useState<any>(null);
-
-  // Re-check on every route change: the navbar never remounts during
-  // client-side navigation, so a mount-only check goes stale after login.
-  useEffect(() => {
-    setAuthed(isAuthenticated());
-    setUser(getUser());
-  }, [pathname]);
+  const { user, status, logout } = useAuth();
+  const authed = status === "authenticated";
 
   return (
     <nav className="border-b border-line bg-cream/90 backdrop-blur-sm sticky top-0 z-50">
@@ -51,14 +41,14 @@ export default function Navbar() {
                 <div className="flex items-center gap-3 pl-4 border-l border-line">
                   <span className="text-sm text-ink-muted">{user?.fullName || user?.email}</span>
                   <button
-                    onClick={logout}
+                    onClick={() => logout()}
                     className="text-ink-faint hover:text-danger transition"
                   >
                     <LogOut className="w-4 h-4" />
                   </button>
                 </div>
               </>
-            ) : (
+            ) : status === "unauthenticated" ? (
               <>
                 <Link href="/login" className="text-sm font-medium text-ink-secondary hover:text-primary transition">
                   Sign In
@@ -70,7 +60,7 @@ export default function Navbar() {
                   Get Started
                 </Link>
               </>
-            )}
+            ) : null /* loading: render neither to avoid a logged-out flash */}
           </div>
         </div>
       </div>

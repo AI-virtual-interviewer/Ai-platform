@@ -1,36 +1,16 @@
-export function getToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem("accessToken");
+// In-memory access token store.
+//
+// The access token deliberately never touches localStorage: it lives in
+// module memory and is re-obtained on a hard reload via the httpOnly
+// refreshToken cookie (POST /auth/refresh). Session state for components
+// lives in AuthProvider (components/auth-provider.tsx).
+
+let accessToken: string | null = null;
+
+export function getAccessToken(): string | null {
+  return accessToken;
 }
 
-export function setToken(token: string) {
-  localStorage.setItem("accessToken", token);
-}
-
-export function removeToken() {
-  localStorage.removeItem("accessToken");
-  localStorage.removeItem("user");
-}
-
-export function isAuthenticated(): boolean {
-  return !!getToken();
-}
-
-export function setUser(user: any) {
-  localStorage.setItem("user", JSON.stringify(user));
-}
-
-export function getUser(): any | null {
-  if (typeof window === "undefined") return null;
-  const u = localStorage.getItem("user");
-  return u ? JSON.parse(u) : null;
-}
-
-export async function logout() {
-  try {
-    const { logoutApi } = await import("./api");
-    await logoutApi();
-  } catch {}
-  removeToken();
-  window.location.href = "/login";
+export function setAccessToken(token: string | null) {
+  accessToken = token;
 }
