@@ -3,7 +3,6 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { getSession, getTranscript } from "@/lib/api";
-import { isAuthenticated } from "@/lib/auth";
 import EvaluationCard from "@/components/evaluation-card";
 import TranscriptViewer from "@/components/transcript-viewer";
 import { Loader2, ArrowLeft, RotateCcw, Bot, User } from "lucide-react";
@@ -33,11 +32,6 @@ export default function ResultsPage() {
   }, []);
 
   useEffect(() => {
-    if (!isAuthenticated()) {
-      router.push("/login");
-      return;
-    }
-
     Promise.all([getSession(id), getTranscript(id)])
       .then(([sessionData, transcriptData]) => {
         setData(sessionData);

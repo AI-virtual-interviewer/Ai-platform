@@ -1,16 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { login } from "@/lib/api";
-import { setToken, setUser } from "@/lib/auth";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useAuth } from "@/components/auth-provider";
 import Button from "@/components/ui/button";
 import Input from "@/components/ui/input";
 import Label from "@/components/ui/label";
 
-export default function LoginPage() {
+/** Only allow same-app paths as post-login destinations (no open redirects). */
+function safeCallbackUrl(raw: string | null): string | null {
+  if (raw && raw.startsWith("/") && !raw.startsWith("//")) return raw;
+  return null;
+}
+
+function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const { login } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -21,13 +28,11 @@ export default function LoginPage() {
     setError("");
     setLoading(true);
     try {
-      const data = await login(email, password);
-      setToken(data.accessToken);
-      setUser(data.user);
-      router.push(data.user.role === "candidate" ? "/practice" : "/dashboard");
+      const user = await login(email, password);
+      const callbackUrl = safeCallbackUrl(searchParams.get("callbackUrl"));
+      router.push(callbackUrl ?? (user.role === "candidate" ? "/practice" : "/dashboard"));
     } catch (err: any) {
       setError(err.message || "Login failed");
-    } finally {
       setLoading(false);
     }
   }
@@ -75,5 +80,13 @@ export default function LoginPage() {
         </Link>
       </p>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense>
+      <LoginForm />
+    </Suspense>
   );
 }

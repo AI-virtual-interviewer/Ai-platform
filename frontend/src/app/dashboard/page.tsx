@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { getSessions, deleteSession } from "@/lib/api";
-import { isAuthenticated, getUser } from "@/lib/auth";
+import { useAuth } from "@/components/auth-provider";
 import { Users, BarChart3, Briefcase, Clock, Loader2, Trash2 } from "lucide-react";
 import Link from "next/link";
 import Card from "@/components/ui/card";
@@ -12,20 +11,15 @@ import SectionLabel from "@/components/ui/section-label";
 import Stat from "@/components/ui/stat";
 
 export default function DashboardPage() {
-  const router = useRouter();
+  const { user } = useAuth();
   const [sessions, setSessions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const user = getUser();
 
   useEffect(() => {
-    if (!isAuthenticated()) {
-      router.push("/login");
-      return;
-    }
     getSessions()
       .then((d) => setSessions(d.sessions))
       .finally(() => setLoading(false));
-  }, [router]);
+  }, []);
 
   const completed = sessions.filter((s) => s.status === "completed");
   const inProgress = sessions.filter((s) => s.status === "in_progress");

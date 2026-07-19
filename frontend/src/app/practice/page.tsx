@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getTemplates, createSession } from "@/lib/api";
-import { isAuthenticated } from "@/lib/auth";
 import { Clock, BarChart3, Play, Loader2 } from "lucide-react";
 import Card from "@/components/ui/card";
 import Badge from "@/components/ui/badge";
@@ -50,14 +49,10 @@ export default function PracticePage() {
   const [language, setLanguage] = useState("en");
 
   useEffect(() => {
-    if (!isAuthenticated()) {
-      router.push("/login");
-      return;
-    }
     getTemplates()
       .then((data) => setTemplates(data.templates))
       .finally(() => setLoading(false));
-  }, [router]);
+  }, []);
 
   const selectedLanguageName = SUPPORTED_LANGUAGES
     .flatMap((g) => g.languages)

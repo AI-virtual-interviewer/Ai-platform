@@ -3,14 +3,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { register } from "@/lib/api";
-import { setToken, setUser } from "@/lib/auth";
+import { useAuth } from "@/components/auth-provider";
 import Button from "@/components/ui/button";
 import Input from "@/components/ui/input";
 import Label from "@/components/ui/label";
 
 export default function RegisterPage() {
   const router = useRouter();
+  const { register } = useAuth();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -22,13 +22,10 @@ export default function RegisterPage() {
     setError("");
     setLoading(true);
     try {
-      const data = await register(email, password, fullName);
-      setToken(data.accessToken);
-      setUser(data.user);
+      await register(email, password, fullName);
       router.push("/practice");
     } catch (err: any) {
       setError(err.message || "Registration failed");
-    } finally {
       setLoading(false);
     }
   }

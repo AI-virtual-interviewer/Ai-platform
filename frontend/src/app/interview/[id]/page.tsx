@@ -3,7 +3,6 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { joinSession, endSession, getTranscript } from "@/lib/api";
-import { isAuthenticated } from "@/lib/auth";
 import InterviewRoom, { SpeakingState, LiveSegment } from "@/components/interview-room";
 import TranscriptViewer from "@/components/transcript-viewer";
 import { Loader2, Clock, Bot, Mic, Camera, CheckCircle2, AlertCircle, Lightbulb, ListChecks, ShieldAlert } from "lucide-react";
@@ -45,12 +44,8 @@ export default function InterviewPage() {
   }, []);
 
   useEffect(() => {
-    if (!isAuthenticated()) {
-      router.push("/login");
-      return;
-    }
     setLoading(false);
-  }, [router]);
+  }, []);
 
   const handleConsent = () => {
     setConsented(true);
