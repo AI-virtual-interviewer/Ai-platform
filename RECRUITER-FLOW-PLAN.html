@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Recruiter Flow — Data &amp; Functionality Plan</title>
+<style>
+  :root {
+    --primary: #512e2e; --primary-dark: #3f2323; --primary-light: #eae7e9;
+    --cream: #f3f0eb; --surface-alt: #eae7e1; --sunken: #e0ddd5;
+    --ink: #2c2a26; --ink-2: #45464d; --ink-3: #5c5852; --ink-4: #76777d;
+    --line: #d9d6ce; --line-soft: #e4e2e4;
+    --success: #4a7c59; --success-l: #e8efe9;
+    --warning: #b45309; --warning-l: #f6ede1;
+    --danger: #ba1a1a; --danger-l: #f6e7e7;
+    --new: #4a7c59;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "Segoe UI", Inter, sans-serif; background: var(--cream); color: var(--ink); line-height: 1.55; padding: 40px 20px 80px; }
+  .wrap { max-width: 1060px; margin: 0 auto; }
+  h1 { font-size: 34px; color: var(--primary); letter-spacing: -0.8px; margin-bottom: 6px; }
+  h2 { font-size: 22px; color: var(--primary); margin: 48px 0 6px; letter-spacing: -0.3px; }
+  h3 { font-size: 15px; color: var(--ink); margin: 20px 0 8px; }
+  .sub { color: var(--ink-2); margin-bottom: 8px; }
+  .kicker { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 10px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; box-shadow: 0 8px 15px rgba(0,0,0,0.04); margin-top: 14px; }
+  .badge { display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; padding: 2px 8px; border-radius: 4px; background: var(--surface-alt); color: var(--ink-2); vertical-align: middle; }
+  .badge.new { background: var(--success-l); color: var(--success); }
+  .badge.mod { background: var(--warning-l); color: var(--warning); }
+  .badge.exist { background: var(--primary-light); color: var(--primary); }
+  .badge.danger { background: var(--danger-l); color: var(--danger); }
+  code { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; background: var(--surface-alt); padding: 1px 5px; border-radius: 4px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13.5px; }
+  th { text-align: left; font-size: 10.5px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-3); padding: 8px 10px; border-bottom: 2px solid var(--line); }
+  td { padding: 8px 10px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  .lanes { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; margin-top: 14px; }
+  .lane { background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .lane-h { padding: 10px 14px; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+  .lane.employer .lane-h { background: var(--primary); color: #fff; }
+  .lane.system .lane-h { background: var(--ink); color: #fff; }
+  .lane.candidate .lane-h { background: var(--surface-alt); color: var(--primary); }
+  .step { padding: 10px 14px; border-top: 1px solid var(--line-soft); font-size: 13px; position: relative; }
+  .step b { color: var(--primary); }
+  .step .n { display: inline-flex; width: 20px; height: 20px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 11px; font-weight: 700; align-items: center; justify-content: center; margin-right: 7px; }
+  .flowline { display: flex; align-items: stretch; gap: 0; margin: 14px 0 0; flex-wrap: wrap; }
+  .fbox { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 12.5px; min-width: 130px; text-align: center; box-shadow: 0 4px 8px rgba(0,0,0,0.03); }
+  .fbox b { display: block; color: var(--primary); font-size: 13px; }
+  .arrow { display: flex; align-items: center; color: var(--ink-4); padding: 0 8px; font-size: 18px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .tbl-card { background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; box-shadow: 0 8px 15px rgba(0,0,0,0.04); }
+  .tbl-card.newt { border: 2px solid var(--success); }
+  .tbl-h { background: var(--surface-alt); padding: 9px 14px; font-weight: 700; font-size: 13px; color: var(--primary); display: flex; justify-content: space-between; align-items: center; }
+  .tbl-card ul { list-style: none; padding: 8px 14px 12px; }
+  .tbl-card li { font-family: ui-monospace, Consolas, monospace; font-size: 12px; padding: 3px 0; color: var(--ink-2); border-bottom: 1px dashed var(--line-soft); }
+  .tbl-card li:last-child { border-bottom: none; }
+  .tbl-card li.add { color: var(--success); font-weight: 600; }
+  .rel { text-align: center; font-size: 12px; color: var(--ink-3); margin: 10px 0 2px; font-family: ui-monospace, monospace; }
+  .state { display: inline-block; border: 2px solid var(--primary); color: var(--primary); font-weight: 700; border-radius: 999px; padding: 6px 18px; font-size: 13px; background: #fff; }
+  .state.ok { border-color: var(--success); color: var(--success); }
+  .state.bad { border-color: var(--danger); color: var(--danger); }
+  .callout { border-left: 4px solid var(--primary); background: #fff; padding: 12px 16px; border-radius: 0 10px 10px 0; margin-top: 12px; font-size: 13.5px; color: var(--ink-2); }
+  .callout.warn { border-left-color: var(--warning); }
+  ol.plain { padding-left: 20px; font-size: 13.5px; color: var(--ink-2); } ol.plain li { margin: 4px 0; }
+  ul.plain { padding-left: 20px; font-size: 13.5px; color: var(--ink-2); } ul.plain li { margin: 4px 0; }
+  @media print {
+    body { background: #fff; padding: 10px; }
+    .card, .lane, .tbl-card, .fbox { box-shadow: none; break-inside: avoid; }
+    h2 { break-after: avoid; }
+  }
+  @media (max-width: 800px) { .lanes, .grid2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="kicker">AI Interview Platform · Feature Plan · verified against code 2026-07-20</div>
+  <h1>Recruiter Flow — Data &amp; Functionality</h1>
+  <p class="sub">Jobs &amp; invites · Candidate pipeline · Review &amp; decision · Team tenancy — built on what already exists in the backend.</p>
+  <p><span class="badge exist">exists — reuse</span> <span class="badge mod">exists — modify</span> <span class="badge new">new</span></p>
+
+  <h2>1 · The idea in one line</h2>
+  <div class="card">
+    A <b>recruiter</b> creates a <b>job</b> linked to an <b>interview template</b>, sends <b>email-bound single-use invite links</b> to candidates; each candidate signs up with that email, takes the <b>AI interview</b>; the recruiter watches the <b>pipeline</b>, opens each candidate's <b>evaluation + transcript + recording</b>, and records a <b>decision</b> (advance / hold / reject). Multiple recruiters share one <b>tenant</b> (company).
+  </div>
+
+  <h2>2 · Roles</h2>
+  <div class="card">
+    <table>
+      <tr><th>Role</th><th>How obtained</th><th>Can do</th><th>Status</th></tr>
+      <tr><td><code>candidate</code></td><td>Default at signup (unchanged)</td><td>Practice interviews, own sessions/results, accept invites</td><td><span class="badge exist">exists</span></td></tr>
+      <tr><td><code>employer_admin</code></td><td><b>NEW:</b> “I’m hiring” toggle at signup (creates a tenant) or teammate invite</td><td>Everything an employer_viewer can + create/edit jobs &amp; templates, send invites, record decisions, invite teammates</td><td><span class="badge mod">guards exist, no way to obtain role today</span></td></tr>
+      <tr><td><code>employer_viewer</code></td><td><b>NEW:</b> teammate invite with viewer role</td><td>Read-only: jobs, pipeline, evaluations, transcripts, recordings</td><td><span class="badge mod">same</span></td></tr>
+    </table>
+    <div class="callout">The backend already guards routes with these exact role strings (<code>requireRole("employer_admin", "employer_viewer")</code> in <code>jobs.ts</code>, <code>evaluations.ts</code>, <code>templates.ts</code>) — but registration hardcodes <code>candidate</code> and nothing ever assigns a tenant. The signup toggle + teammate invites close that gap.</div>
+  </div>
+
+  <h2>3 · End-to-end functionality flow</h2>
+  <div class="lanes">
+    <div class="lane employer">
+      <div class="lane-h">Employer</div>
+      <div class="step"><span class="n">1</span><b>Sign up</b> with “I’m hiring” + company name → gets <code>employer_admin</code> + new tenant</div>
+      <div class="step"><span class="n">2</span><b>Create job</b>: title + pick interview template → <code>POST /jobs</code></div>
+      <div class="step"><span class="n">3</span><b>Invite candidates</b>: paste emails → gets one single-use link per email → copies &amp; sends them</div>
+      <div class="step"><span class="n">8</span><b>Pipeline view</b>: sees each candidate’s status, score, AI recommendation</div>
+      <div class="step"><span class="n">9</span><b>Review</b>: opens evaluation, transcript, recording → sets <b>decision</b> + notes</div>
+    </div>
+    <div class="lane system">
+      <div class="lane-h">System</div>
+      <div class="step"><span class="n">4</span>Validates invite token: pending · unexpired · <b>email matches</b> the logged-in user</div>
+      <div class="step"><span class="n">5</span>Creates interview session bound to the <b>job</b> (jobId) + provisions the LiveKit room; marks invite <b>accepted</b> (single-use)</div>
+      <div class="step"><span class="n">6</span>AI agent runs the interview, stores transcript, then evaluation (scores + recommendation)</div>
+      <div class="step"><span class="n">7</span>Tenant-scoped access: employer can read sessions <b>only</b> where the session’s job belongs to their tenant</div>
+    </div>
+    <div class="lane candidate">
+      <div class="lane-h">Candidate</div>
+      <div class="step"><span class="n">a</span>Opens <code>/invite/&lt;token&gt;</code> (public page): sees job title, duration, masked email</div>
+      <div class="step"><span class="n">b</span>Registers / logs in — <b>must use the invited email</b></div>
+      <div class="step"><span class="n">c</span>Clicks “Start interview” → lands in the existing LiveKit interview room</div>
+      <div class="step"><span class="n">d</span>Finishes → sees own results as today; recruiter sees them too via the job</div>
+    </div>
+  </div>
+
+  <h2>4 · Invite lifecycle (single-use, email-bound)</h2>
+  <div class="card" style="text-align:center">
+    <div class="flowline" style="justify-content:center">
+      <div class="state">pending</div>
+      <div class="arrow">→</div>
+      <div class="fbox"><b>accept</b>logged-in email == invite email<br>+ not expired</div>
+      <div class="arrow">→</div>
+      <div class="state ok">accepted</div>
+    </div>
+    <div class="flowline" style="justify-content:center">
+      <div class="state">pending</div>
+      <div class="arrow">→</div>
+      <div class="fbox"><b>7 days pass</b>(expiresAt)</div>
+      <div class="arrow">→</div>
+      <div class="state bad">expired</div>
+    </div>
+    <div class="callout warn" style="text-align:left">
+      <b>Rejected accept attempts:</b> wrong email → 400 “invite was sent to r***@x.com”; already accepted → 409 (revisiting shows “continue to your interview” if it’s the same user); expired → 410. Acceptance flips <code>status</code> with a conditional update so two parallel requests can’t both win.
+    </div>
+  </div>
+
+  <h2>5 · Data model</h2>
+  <p class="sub">Green border = new table · green rows = new columns · everything else already exists in <code>backend/src/db/schema.ts</code>.</p>
+  <div class="grid2">
+    <div class="tbl-card"><div class="tbl-h">tenants <span class="badge exist">exists</span></div>
+      <ul><li>id · name · slug (uq) · plan · settings</li></ul></div>
+    <div class="tbl-card"><div class="tbl-h">users <span class="badge exist">exists</span></div>
+      <ul><li>id · email (uq) · passwordHash · fullName</li><li>role (default "candidate") · tenantId → tenants</li></ul></div>
+    <div class="tbl-card"><div class="tbl-h">interview_templates <span class="badge exist">exists</span></div>
+      <ul><li>id · tenantId → tenants · title · roleType · difficulty</li><li>durationMinutes · questions jsonb · isPublic</li></ul></div>
+    <div class="tbl-card"><div class="tbl-h">job_postings <span class="badge exist">exists</span></div>
+      <ul><li>id · tenantId → tenants · templateId → templates</li><li>title · publicUrlSlug (uq) · isActive</li></ul></div>
+    <div class="tbl-card newt"><div class="tbl-h">invitations <span class="badge new">new table</span></div>
+      <ul>
+        <li class="add">id · tenantId → tenants · jobId → job_postings (null = teammate invite)</li>
+        <li class="add">email · token (uq) · kind: candidate | teammate</li>
+        <li class="add">inviteRole (for teammates) · status: pending | accepted | expired</li>
+        <li class="add">sessionId (set on accept) · invitedBy → users · expiresAt</li>
+      </ul></div>
+    <div class="tbl-card"><div class="tbl-h">interview_sessions <span class="badge mod">modified</span></div>
+      <ul>
+        <li>id · templateId · candidateId · livekitRoomName · status</li>
+        <li>recordingUrl · inviteToken (uq, legacy) · startedAt / endedAt</li>
+        <li class="add">+ jobId → job_postings (links application to the job)</li>
+        <li class="add">+ decision: advance | reject | hold · decisionNotes</li>
+        <li class="add">+ decidedBy → users · decidedAt</li>
+      </ul></div>
+    <div class="tbl-card"><div class="tbl-h">evaluations <span class="badge exist">exists</span></div>
+      <ul><li>sessionId (uq) · overall/technical/communication/…scores</li><li>summary · recommendation (strong_yes…strong_no)</li></ul></div>
+    <div class="tbl-card"><div class="tbl-h">transcript_entries <span class="badge exist">exists</span></div>
+      <ul><li>sessionId · speaker · content · timestampMs</li></ul></div>
+  </div>
+  <div class="rel">tenant 1—n users · tenant 1—n job_postings · job 1—n invitations · job 1—n sessions (via new jobId) · session 1—1 evaluation · session 1—n transcript_entries</div>
+  <div class="callout">Schema is applied with <code>npm run db:push</code> (no migrations directory exists yet — generating proper migrations stays a follow-up).</div>
+
+  <h2>6 · API surface</h2>
+  <div class="card">
+    <table>
+      <tr><th>Endpoint</th><th>Guard</th><th>Purpose</th><th>Status</th></tr>
+      <tr><td><code>POST /auth/register</code></td><td>—</td><td>+ <code>accountType</code>/<code>companyName</code> (creates tenant + employer_admin) and <code>inviteToken</code> (binds email, assigns teammate role)</td><td><span class="badge mod">modify</span></td></tr>
+      <tr><td><code>POST /jobs</code> · <code>GET /jobs</code></td><td>employer roles</td><td>Create / list jobs (tenant-scoped)</td><td><span class="badge exist">exists</span></td></tr>
+      <tr><td><code>GET /jobs/:id</code> · <code>PATCH /jobs/:id</code></td><td>employer roles / admin</td><td>Job detail + counts · edit title/active/template</td><td><span class="badge new">new</span></td></tr>
+      <tr><td><code>GET /jobs/:id/candidates</code></td><td>employer roles</td><td><b>Pipeline payload</b>: sessions for the job + candidate name/email + evaluation + decision</td><td><span class="badge new">new</span></td></tr>
+      <tr><td><code>POST /jobs/:jobId/invitations</code></td><td>employer_admin</td><td>Bulk create invites from emails (dedupe, cap 50) → returns tokens; frontend composes <code>origin/invite/&lt;token&gt;</code></td><td><span class="badge new">new</span></td></tr>
+      <tr><td><code>GET /invitations/:token/public</code></td><td>none (public)</td><td>Invite landing data: job title, duration, masked email, expiry</td><td><span class="badge new">new</span></td></tr>
+      <tr><td><code>POST /invitations/:token/accept</code></td><td>authGuard</td><td>Email-match + single-use check → creates session (with jobId + LiveKit room) via a shared <code>createInterviewSession()</code> service</td><td><span class="badge new">new</span></td></tr>
+      <tr><td><code>GET /sessions/:id</code> + transcript/evaluation/recording</td><td>authGuard</td><td>Now also readable by employer roles <b>when the session’s job is in their tenant</b> (today: candidate-only)</td><td><span class="badge mod">modify</span></td></tr>
+      <tr><td><code>PATCH /sessions/:id/decision</code></td><td>employer_admin</td><td>Record advance/hold/reject + notes</td><td><span class="badge new">new</span></td></tr>
+      <tr><td><code>GET /team</code> · <code>POST /team/invitations</code></td><td>employer roles / admin</td><td>List tenant members · invite teammate (admin or viewer)</td><td><span class="badge new">new</span></td></tr>
+      <tr><td><code>POST /jobs/:slug/apply</code></td><td>authGuard</td><td>Bug fix: provision the LiveKit room + set jobId (today it creates an unusable session)</td><td><span class="badge mod">fix</span></td></tr>
+      <tr><td><code>GET /evaluations</code> · <code>/evaluations/compare</code></td><td>employer roles</td><td>Tenant-filtered evaluation list / compare — unchanged</td><td><span class="badge exist">exists</span></td></tr>
+    </table>
+  </div>
+
+  <h2>7 · Frontend screens (all reuse the burgundy/cream primitives)</h2>
+  <div class="card">
+    <table>
+      <tr><th>Route</th><th>Figma screen</th><th>What it shows</th><th>Status</th></tr>
+      <tr><td><code>/register</code></td><td>—</td><td>“I’m practicing / I’m hiring” toggle; hiring adds Company Name</td><td><span class="badge mod">modify</span></td></tr>
+      <tr><td><code>/invite/[token]</code></td><td>—</td><td><b>Public.</b> Job info + masked email → login/register (email enforced) → Start interview</td><td><span class="badge new">new</span></td></tr>
+      <tr><td><code>/dashboard</code></td><td>Hiring Dashboard</td><td>Employer variant: Stat grid (active jobs, invited, completed, avg score) + recent interviews → review links. Candidate variant unchanged.</td><td><span class="badge mod">modify</span></td></tr>
+      <tr><td><code>/dashboard/jobs</code></td><td>Interview Config</td><td>Real jobs list (Card grid + Badge active/paused + counts) + New Job form (title + template select)</td><td><span class="badge mod">unstub</span></td></tr>
+      <tr><td><code>/dashboard/jobs/[id]</code></td><td>Candidate Pool</td><td>Job header · invite panel (emails → copy-able links + status badges) · candidate pipeline list (name, status, score, decision, Review link)</td><td><span class="badge new">new</span></td></tr>
+      <tr><td><code>/dashboard/review/[sessionId]</code></td><td>Review &amp; Decision</td><td>Reuses <code>EvaluationCard</code> + transcript + recording · Advance / Hold / Reject buttons + notes</td><td><span class="badge new">new</span></td></tr>
+      <tr><td><code>/dashboard/team</code></td><td>—</td><td>Member list + teammate invite (admin/viewer) with copy-able link</td><td><span class="badge new">new</span></td></tr>
+      <tr><td>Navbar</td><td>—</td><td>Role-aware: employers see Jobs / Templates / Team; candidates see Practice / Dashboard</td><td><span class="badge mod">modify</span></td></tr>
+    </table>
+    <div class="callout"><code>/invite</code> is not in <code>proxy.ts</code> protected prefixes, so the public page needs <b>no middleware change</b>. The invite page uses a plain <code>fetch</code> for its public call so the API client’s 401→login redirect can’t hijack anonymous visitors.</div>
+  </div>
+
+  <h2>8 · Security rules baked in</h2>
+  <ul class="plain">
+    <li><b>Email binding:</b> an invite can only be accepted by an account whose email equals the invited email (case-insensitive) — enforced server-side at accept AND at register-with-token.</li>
+    <li><b>Single-use:</b> conditional status flip prevents double acceptance; token is unguessable (uuid4).</li>
+    <li><b>Tenant isolation:</b> every employer read/write is checked against <code>request.user.tenantId</code> via the session→job→tenant join; candidates keep exclusive access to their own non-job sessions.</li>
+    <li><b>Role separation:</b> decisions and invite creation are <code>employer_admin</code> only; <code>employer_viewer</code> is read-only.</li>
+    <li><b>Candidate privacy unchanged:</b> candidates never gain access to other candidates or to employer views.</li>
+  </ul>
+
+  <h2>9 · Verification plan</h2>
+  <ol class="plain">
+    <li><code>npm run db:push</code> → rebuild api container → <code>next build</code> passes.</li>
+    <li>Curl sequence: employer register → create job → bulk invite (2 emails) → public invite fetch (no auth, 200) → accept with wrong email (400) → accept with right email (200, session has jobId, LiveKit room exists) → re-accept (409) → pipeline as employer (200) / as candidate (403) → decision as admin (200) / as viewer (403).</li>
+    <li>Browser end-to-end: employer signup → job → invite link in second browser profile → candidate signup with invited email → completes AI interview → employer sees score in pipeline → review page → decision recorded.</li>
+    <li>Regression: candidate practice flow (<code>/practice</code>) untouched; navbar correct per role.</li>
+  </ol>
+
+  <h2>10 · Explicitly out of scope (follow-ups)</h2>
+  <ul class="plain">
+    <li>Actual email delivery (Resend/SES) — links are copy-paste for this milestone.</li>
+    <li>Drizzle migration files (<code>db:generate</code>) instead of <code>db:push</code>.</li>
+    <li>Template create/edit UI (buttons exist unwired) unless trivial.</li>
+    <li>Public open-application page for <code>publicUrlSlug</code> (backend route exists).</li>
+  </ul>
+
+</div>
+</body>
+</html>

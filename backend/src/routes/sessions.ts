@@ -3,10 +3,10 @@ import { z } from "zod";
 import { db } from "../db/index.js";
 import { interviewSessions, interviewTemplates, transcriptEntries, evaluations } from "../db/schema.js";
 import { eq, and, desc } from "drizzle-orm";
-import { authGuard, internalApiGuard } from "../middleware/auth.js";
-import { createRoom, generateToken, deleteRoom } from "../services/livekit.service.js";
+import { authGuard, internalApiGuard, requireRole } from "../middleware/auth.js";
+import { generateToken, deleteRoom } from "../services/livekit.service.js";
+import { createInterviewSession, canAccessSession } from "../services/session.service.js";
 import { getSignedUrl } from "../services/storage.service.js";
-import { v4 as uuidv4 } from "uuid";
 import {
   activeInterviewSessions,
   interviewSessionsTotal,
@@ -19,50 +19,33 @@ const createSessionSchema = z.object({
   language: z.string().min(2).max(5).default("en"),
 });
 
+const decisionSchema = z.object({
+  decision: z.enum(["advance", "reject", "hold"]),
+  notes: z.string().max(2000).optional(),
+});
+
 export default async function sessionRoutes(app: FastifyInstance) {
   // Create session
   app.post("/api/v1/sessions", { preHandler: authGuard }, async (request, reply) => {
     const { templateId, language } = createSessionSchema.parse(request.body);
 
-    const [template] = await db
-      .select()
-      .from(interviewTemplates)
-      .where(eq(interviewTemplates.id, templateId))
-      .limit(1);
-
-    if (!template) {
-      return reply.status(404).send({ error: "Template not found" });
-    }
-
-    const sessionId = uuidv4();
-    const roomName = `interview_${sessionId}`;
-
-    const metadata = JSON.stringify({
-      templateId: template.id,
-      questions: template.questions,
-      systemPrompt: template.systemPrompt,
-      scoringCriteria: template.scoringCriteria,
-      durationMinutes: template.durationMinutes,
+    const result = await createInterviewSession({
+      templateId,
+      candidateId: request.user.id,
       language,
     });
 
-    await createRoom(roomName, metadata);
+    if ("error" in result) {
+      return reply.status(404).send({ error: result.error });
+    }
 
-    const [session] = await db
-      .insert(interviewSessions)
-      .values({
-        id: sessionId,
-        templateId,
-        candidateId: request.user.id,
-        livekitRoomName: roomName,
-        status: "scheduled",
-      })
-      .returning();
+    const token = await generateToken(
+      result.session.livekitRoomName,
+      request.user.id,
+      request.user.email
+    );
 
-    const token = await generateToken(roomName, request.user.id, request.user.email);
-
-    interviewSessionsTotal.inc({ status: "scheduled" });
-    return { session, livekitToken: token };
+    return { session: result.session, livekitToken: token };
   });
 
   // List sessions
@@ -76,22 +59,17 @@ export default async function sessionRoutes(app: FastifyInstance) {
     return { sessions };
   });
 
-  // Get session detail — ownership check added
+  // Get session detail — candidate owner or employer of the session's job
   app.get("/api/v1/sessions/:id", { preHandler: authGuard }, async (request, reply) => {
     const { id } = request.params as { id: string };
 
     const [session] = await db
       .select()
       .from(interviewSessions)
-      .where(
-        and(
-          eq(interviewSessions.id, id),
-          eq(interviewSessions.candidateId, request.user.id)
-        )
-      )
+      .where(eq(interviewSessions.id, id))
       .limit(1);
 
-    if (!session) {
+    if (!session || !(await canAccessSession(request.user, session))) {
       return reply.status(404).send({ error: "Session not found" });
     }
 
@@ -182,22 +160,21 @@ export default async function sessionRoutes(app: FastifyInstance) {
     return { session };
   });
 
-  // Get transcript — ownership check added
+  // Get transcript — candidate owner or employer of the session's job
   app.get("/api/v1/sessions/:id/transcript", { preHandler: authGuard }, async (request, reply) => {
     const { id } = request.params as { id: string };
 
     const [session] = await db
-      .select({ id: interviewSessions.id })
+      .select({
+        id: interviewSessions.id,
+        candidateId: interviewSessions.candidateId,
+        jobId: interviewSessions.jobId,
+      })
       .from(interviewSessions)
-      .where(
-        and(
-          eq(interviewSessions.id, id),
-          eq(interviewSessions.candidateId, request.user.id)
-        )
-      )
+      .where(eq(interviewSessions.id, id))
       .limit(1);
 
-    if (!session) {
+    if (!session || !(await canAccessSession(request.user, session))) {
       return reply.status(404).send({ error: "Session not found" });
     }
 
@@ -210,22 +187,21 @@ export default async function sessionRoutes(app: FastifyInstance) {
     return { transcript: entries };
   });
 
-  // Get evaluation — ownership check added
+  // Get evaluation — candidate owner or employer of the session's job
   app.get("/api/v1/sessions/:id/evaluation", { preHandler: authGuard }, async (request, reply) => {
     const { id } = request.params as { id: string };
 
     const [session] = await db
-      .select({ id: interviewSessions.id })
+      .select({
+        id: interviewSessions.id,
+        candidateId: interviewSessions.candidateId,
+        jobId: interviewSessions.jobId,
+      })
       .from(interviewSessions)
-      .where(
-        and(
-          eq(interviewSessions.id, id),
-          eq(interviewSessions.candidateId, request.user.id)
-        )
-      )
+      .where(eq(interviewSessions.id, id))
       .limit(1);
 
-    if (!session) {
+    if (!session || !(await canAccessSession(request.user, session))) {
       return reply.status(404).send({ error: "Session not found" });
     }
 
@@ -242,28 +218,61 @@ export default async function sessionRoutes(app: FastifyInstance) {
     return { evaluation };
   });
 
-  // Get recording URL — ownership check added
+  // Get recording URL — candidate owner or employer of the session's job
   app.get("/api/v1/sessions/:id/recording", { preHandler: authGuard }, async (request, reply) => {
     const { id } = request.params as { id: string };
 
     const [session] = await db
       .select()
       .from(interviewSessions)
-      .where(
-        and(
-          eq(interviewSessions.id, id),
-          eq(interviewSessions.candidateId, request.user.id)
-        )
-      )
+      .where(eq(interviewSessions.id, id))
       .limit(1);
 
-    if (!session?.recordingUrl) {
+    if (!session || !(await canAccessSession(request.user, session)) || !session.recordingUrl) {
       return reply.status(404).send({ error: "Recording not available" });
     }
 
     const url = await getSignedUrl(session.recordingUrl);
     return { url };
   });
+
+  // Record a hiring decision on a job-linked session
+  app.patch(
+    "/api/v1/sessions/:id/decision",
+    { preHandler: requireRole("employer_admin") },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const body = decisionSchema.parse(request.body);
+
+      const [session] = await db
+        .select({
+          id: interviewSessions.id,
+          candidateId: interviewSessions.candidateId,
+          jobId: interviewSessions.jobId,
+        })
+        .from(interviewSessions)
+        .where(eq(interviewSessions.id, id))
+        .limit(1);
+
+      // Decisions only apply to sessions tied to a job in the caller's tenant
+      if (!session || !session.jobId || !(await canAccessSession(request.user, session))) {
+        return reply.status(404).send({ error: "Session not found" });
+      }
+
+      const [updated] = await db
+        .update(interviewSessions)
+        .set({
+          decision: body.decision,
+          decisionNotes: body.notes ?? null,
+          decidedBy: request.user.id,
+          decidedAt: new Date(),
+        })
+        .where(eq(interviewSessions.id, id))
+        .returning();
+
+      return { session: updated };
+    }
+  );
 
   // Delete session (with transcript + evaluation via cascade)
   app.delete("/api/v1/sessions/:id", { preHandler: authGuard }, async (request, reply) => {

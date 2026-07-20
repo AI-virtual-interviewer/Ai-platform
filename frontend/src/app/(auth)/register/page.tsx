@@ -1,16 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useAuth } from "@/components/auth-provider";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useAuth, isEmployer } from "@/components/auth-provider";
 import Button from "@/components/ui/button";
 import Input from "@/components/ui/input";
 import Label from "@/components/ui/label";
+import clsx from "clsx";
 
-export default function RegisterPage() {
+type AccountType = "candidate" | "employer";
+
+function RegisterForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { register } = useAuth();
+  const inviteToken = searchParams.get("invite") || undefined;
+  const [accountType, setAccountType] = useState<AccountType>("candidate");
+  const [companyName, setCompanyName] = useState("");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -22,13 +29,27 @@ export default function RegisterPage() {
     setError("");
     setLoading(true);
     try {
-      await register(email, password, fullName);
-      router.push("/practice");
+      const user = await register(email, password, fullName, {
+        accountType,
+        companyName: accountType === "employer" ? companyName : undefined,
+        inviteToken,
+      });
+      if (inviteToken) {
+        router.push(`/invite/${inviteToken}`);
+      } else {
+        router.push(isEmployer(user.role) ? "/dashboard" : "/practice");
+      }
     } catch (err: any) {
       setError(err.message || "Registration failed");
       setLoading(false);
     }
   }
+
+  const toggleClass = (active: boolean) =>
+    clsx(
+      "flex-1 py-2.5 text-sm font-semibold rounded-md transition text-center",
+      active ? "bg-primary text-white shadow-btn" : "text-ink-secondary hover:text-primary"
+    );
 
   return (
     <div>
@@ -36,12 +57,45 @@ export default function RegisterPage() {
         Create your account
       </h2>
       <p className="text-sm text-ink-secondary text-center mb-8">
-        Start practicing in minutes
+        {accountType === "employer"
+          ? "Screen candidates with AI interviews"
+          : "Start practicing in minutes"}
       </p>
       {error && (
         <div className="bg-danger-light text-danger text-sm p-3 rounded-lg mb-4">{error}</div>
       )}
       <form onSubmit={handleSubmit} className="space-y-6">
+        {/* Invited users' role and workspace come from the invitation server-side */}
+        {!inviteToken && (
+          <div className="flex gap-1 bg-surface-alt rounded-lg p-1">
+            <button
+              type="button"
+              className={toggleClass(accountType === "candidate")}
+              onClick={() => setAccountType("candidate")}
+            >
+              I&apos;m practicing
+            </button>
+            <button
+              type="button"
+              className={toggleClass(accountType === "employer")}
+              onClick={() => setAccountType("employer")}
+            >
+              I&apos;m hiring
+            </button>
+          </div>
+        )}
+        {accountType === "employer" && !inviteToken && (
+          <div>
+            <Label className="mb-2">Company Name</Label>
+            <Input
+              type="text"
+              value={companyName}
+              onChange={(e) => setCompanyName(e.target.value)}
+              required
+              placeholder="Acme Inc."
+            />
+          </div>
+        )}
         <div>
           <Label className="mb-2">Full Name</Label>
           <Input
@@ -95,5 +149,13 @@ export default function RegisterPage() {
         </Link>
       </p>
     </div>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense>
+      <RegisterForm />
+    </Suspense>
   );
 }

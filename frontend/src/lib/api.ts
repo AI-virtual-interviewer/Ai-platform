@@ -66,8 +66,19 @@ export const api = {
 export const login = (email: string, password: string) =>
   api.post<{ user: any; accessToken: string }>("/api/v1/auth/login", { email, password });
 
-export const register = (email: string, password: string, fullName: string) =>
-  api.post<{ user: any; accessToken: string }>("/api/v1/auth/register", { email, password, fullName });
+export interface RegisterOptions {
+  accountType?: "candidate" | "employer";
+  companyName?: string;
+  inviteToken?: string;
+}
+
+export const register = (email: string, password: string, fullName: string, options: RegisterOptions = {}) =>
+  api.post<{ user: any; accessToken: string }>("/api/v1/auth/register", {
+    email,
+    password,
+    fullName,
+    ...options,
+  });
 
 export const getMe = () => api.get<{ user: any }>("/api/v1/auth/me");
 export const logoutApi = () => api.post<{ ok: boolean }>("/api/v1/auth/logout");
@@ -94,3 +105,50 @@ export const getRecording = (id: string) =>
   api.get<{ url: string }>(`/api/v1/sessions/${id}/recording`);
 export const deleteSession = (id: string) =>
   api.delete<{ ok: boolean }>(`/api/v1/sessions/${id}`);
+
+// Jobs (employer)
+export const createJob = (title: string, templateId: string, publicUrlSlug: string) =>
+  api.post<{ job: any }>("/api/v1/jobs", { title, templateId, publicUrlSlug });
+export const getJobs = () => api.get<{ jobs: any[] }>("/api/v1/jobs");
+export const getJob = (id: string) =>
+  api.get<{ job: any; template: any; counts: { invited: number; completed: number } }>(`/api/v1/jobs/${id}`);
+export const updateJob = (id: string, patch: { title?: string; templateId?: string; isActive?: boolean }) =>
+  api.patch<{ job: any }>(`/api/v1/jobs/${id}`, patch);
+export const getJobCandidates = (id: string) =>
+  api.get<{ candidates: any[] }>(`/api/v1/jobs/${id}/candidates`);
+
+// Invitations
+export const createJobInvitations = (jobId: string, emails: string[]) =>
+  api.post<{ invitations: any[] }>(`/api/v1/jobs/${jobId}/invitations`, { emails });
+export const getJobInvitations = (jobId: string) =>
+  api.get<{ invitations: any[] }>(`/api/v1/jobs/${jobId}/invitations`);
+export const acceptInvite = (token: string) =>
+  api.post<{ session: any }>(`/api/v1/invitations/${token}/accept`);
+
+/**
+ * Public invite lookup — plain fetch (NOT request()) so an anonymous visitor
+ * is never bounced to /login by the 401 refresh handler.
+ */
+export async function getInvitePublic(token: string) {
+  const res = await fetch(`${API_URL}/api/v1/invitations/${token}/public`);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: "Invitation not found" }));
+    throw new Error(err.error || `HTTP ${res.status}`);
+  }
+  return res.json() as Promise<{
+    kind: string;
+    email: string;
+    status: string;
+    job: { title: string } | null;
+    template: { title: string; durationMinutes: number } | null;
+  }>;
+}
+
+// Decisions (employer)
+export const setDecision = (sessionId: string, decision: "advance" | "reject" | "hold", notes?: string) =>
+  api.patch<{ session: any }>(`/api/v1/sessions/${sessionId}/decision`, { decision, notes });
+
+// Team (employer)
+export const getTeam = () => api.get<{ members: any[] }>("/api/v1/team");
+export const createTeamInvitation = (email: string, role: "employer_admin" | "employer_viewer") =>
+  api.post<{ invitation: any }>("/api/v1/team/invitations", { email, role });

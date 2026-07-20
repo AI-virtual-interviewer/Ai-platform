@@ -11,6 +11,7 @@ import sessionRoutes from "./routes/sessions.js";
 import templateRoutes from "./routes/templates.js";
 import evaluationRoutes from "./routes/evaluations.js";
 import jobRoutes from "./routes/jobs.js";
+import invitationRoutes from "./routes/invitations.js";
 import webhookRoutes from "./routes/webhooks.js";
 import { registerMetrics } from "./metrics.js";
 
@@ -80,6 +81,7 @@ await app.register(sessionRoutes);
 await app.register(templateRoutes);
 await app.register(evaluationRoutes);
 await app.register(jobRoutes);
+await app.register(invitationRoutes);
 await app.register(webhookRoutes);
 
 // Start

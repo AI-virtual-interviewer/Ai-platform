@@ -68,11 +68,16 @@ export const interviewSessions = pgTable(
     candidateId: uuid("candidate_id")
       .notNull()
       .references(() => users.id),
+    jobId: uuid("job_id").references(() => jobPostings.id, { onDelete: "set null" }),
     livekitRoomName: varchar("livekit_room_name", { length: 255 }).unique().notNull(),
     status: varchar("status", { length: 50 }).notNull().default("scheduled"),
     recordingUrl: text("recording_url"),
     recordingStatus: varchar("recording_status", { length: 50 }).default("none"),
     inviteToken: varchar("invite_token", { length: 255 }).unique(),
+    decision: varchar("decision", { length: 20 }),
+    decisionNotes: text("decision_notes"),
+    decidedBy: uuid("decided_by").references(() => users.id),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
     startedAt: timestamp("started_at", { withTimezone: true }),
     endedAt: timestamp("ended_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
@@ -80,6 +85,7 @@ export const interviewSessions = pgTable(
   (table) => ({
     candidateIdx: index("idx_sessions_candidate").on(table.candidateId),
     statusIdx: index("idx_sessions_status").on(table.status),
+    jobIdx: index("idx_sessions_job").on(table.jobId),
   })
 );
 
@@ -137,5 +143,30 @@ export const jobPostings = pgTable(
   },
   (table) => ({
     tenantIdx: index("idx_jobs_tenant").on(table.tenantId),
+  })
+);
+
+export const invitations = pgTable(
+  "invitations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    // null jobId = teammate invite; set = candidate invite for that job
+    jobId: uuid("job_id").references(() => jobPostings.id, { onDelete: "cascade" }),
+    email: varchar("email", { length: 255 }).notNull(),
+    token: varchar("token", { length: 255 }).unique().notNull(),
+    kind: varchar("kind", { length: 20 }).notNull(),
+    inviteRole: varchar("invite_role", { length: 50 }),
+    status: varchar("status", { length: 20 }).notNull().default("pending"),
+    sessionId: uuid("session_id").references(() => interviewSessions.id, { onDelete: "set null" }),
+    invitedBy: uuid("invited_by").references(() => users.id, { onDelete: "set null" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  },
+  (table) => ({
+    tenantIdx: index("idx_invitations_tenant").on(table.tenantId),
+    jobIdx: index("idx_invitations_job").on(table.jobId),
   })
 );
