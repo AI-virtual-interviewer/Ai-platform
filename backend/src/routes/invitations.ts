@@ -9,6 +9,8 @@ import { v4 as uuidv4 } from "uuid";
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
+const uuidParam = z.string().uuid();
+
 const createJobInvitesSchema = z.object({
   emails: z.array(z.string().email()).min(1).max(50),
 });
@@ -35,6 +37,9 @@ export default async function invitationRoutes(app: FastifyInstance) {
     { preHandler: requireRole("employer_admin") },
     async (request, reply) => {
       const { jobId } = request.params as { jobId: string };
+      if (!uuidParam.safeParse(jobId).success) {
+        return reply.status(404).send({ error: "Job not found" });
+      }
       const body = createJobInvitesSchema.parse(request.body);
 
       const [job] = await db
@@ -73,6 +78,9 @@ export default async function invitationRoutes(app: FastifyInstance) {
     { preHandler: requireRole("employer_admin", "employer_viewer") },
     async (request, reply) => {
       const { jobId } = request.params as { jobId: string };
+      if (!uuidParam.safeParse(jobId).success) {
+        return reply.status(404).send({ error: "Job not found" });
+      }
 
       const [job] = await db
         .select({ id: jobPostings.id })
@@ -196,18 +204,28 @@ export default async function invitationRoutes(app: FastifyInstance) {
         return reply.status(409).send({ error: "Invitation already used" });
       }
 
-      const result = await createInterviewSession({
-        templateId: job.templateId,
-        candidateId: request.user.id,
-        jobId: job.id,
-      });
+      // Any failure after the claim must release it, or a transient LiveKit
+      // outage would permanently burn the candidate's single-use link.
+      const releaseClaim = () =>
+        db.update(invitations).set({ status: "pending" }).where(eq(invitations.id, invite.id));
+
+      let result: Awaited<ReturnType<typeof createInterviewSession>>;
+      try {
+        result = await createInterviewSession({
+          templateId: job.templateId,
+          candidateId: request.user.id,
+          jobId: job.id,
+        });
+      } catch (err) {
+        await releaseClaim();
+        request.log.error(err, "invite accept: session provisioning failed");
+        return reply
+          .status(503)
+          .send({ error: "Could not set up the interview room. Please try again in a moment." });
+      }
 
       if ("error" in result) {
-        // Roll the claim back so the candidate can retry
-        await db
-          .update(invitations)
-          .set({ status: "pending" })
-          .where(eq(invitations.id, invite.id));
+        await releaseClaim();
         return reply.status(404).send({ error: result.error });
       }
 
@@ -249,8 +267,15 @@ export default async function invitationRoutes(app: FastifyInstance) {
       const email = body.email.toLowerCase();
 
       const [existing] = await db.select().from(users).where(eq(users.email, email)).limit(1);
-      if (existing?.tenantId === request.user.tenantId) {
-        return reply.status(409).send({ error: "Already a member of this team" });
+      if (existing) {
+        // Teammate invites are only redeemable at registration, so an invite
+        // for an existing account would be a dead end — block it up front.
+        return reply.status(409).send({
+          error:
+            existing.tenantId === request.user.tenantId
+              ? "Already a member of this team"
+              : "An account with this email already exists. Teammate invites currently require a new account.",
+        });
       }
 
       const [invite] = await db

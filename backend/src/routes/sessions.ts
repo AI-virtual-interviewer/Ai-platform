@@ -19,6 +19,8 @@ const createSessionSchema = z.object({
   language: z.string().min(2).max(5).default("en"),
 });
 
+const uuidParam = z.string().uuid();
+
 const decisionSchema = z.object({
   decision: z.enum(["advance", "reject", "hold"]),
   notes: z.string().max(2000).optional(),
@@ -62,6 +64,9 @@ export default async function sessionRoutes(app: FastifyInstance) {
   // Get session detail — candidate owner or employer of the session's job
   app.get("/api/v1/sessions/:id", { preHandler: authGuard }, async (request, reply) => {
     const { id } = request.params as { id: string };
+    if (!uuidParam.safeParse(id).success) {
+      return reply.status(404).send({ error: "Session not found" });
+    }
 
     const [session] = await db
       .select()
@@ -91,6 +96,9 @@ export default async function sessionRoutes(app: FastifyInstance) {
   // Join session — ownership check added
   app.post("/api/v1/sessions/:id/join", { preHandler: authGuard }, async (request, reply) => {
     const { id } = request.params as { id: string };
+    if (!uuidParam.safeParse(id).success) {
+      return reply.status(404).send({ error: "Session not found" });
+    }
 
     const [session] = await db
       .select()
@@ -131,6 +139,9 @@ export default async function sessionRoutes(app: FastifyInstance) {
   // End session — ownership check added
   app.post("/api/v1/sessions/:id/end", { preHandler: authGuard }, async (request, reply) => {
     const { id } = request.params as { id: string };
+    if (!uuidParam.safeParse(id).success) {
+      return reply.status(404).send({ error: "Session not found" });
+    }
 
     const [session] = await db
       .update(interviewSessions)
@@ -163,6 +174,9 @@ export default async function sessionRoutes(app: FastifyInstance) {
   // Get transcript — candidate owner or employer of the session's job
   app.get("/api/v1/sessions/:id/transcript", { preHandler: authGuard }, async (request, reply) => {
     const { id } = request.params as { id: string };
+    if (!uuidParam.safeParse(id).success) {
+      return reply.status(404).send({ error: "Session not found" });
+    }
 
     const [session] = await db
       .select({
@@ -190,6 +204,9 @@ export default async function sessionRoutes(app: FastifyInstance) {
   // Get evaluation — candidate owner or employer of the session's job
   app.get("/api/v1/sessions/:id/evaluation", { preHandler: authGuard }, async (request, reply) => {
     const { id } = request.params as { id: string };
+    if (!uuidParam.safeParse(id).success) {
+      return reply.status(404).send({ error: "Session not found" });
+    }
 
     const [session] = await db
       .select({
@@ -221,6 +238,9 @@ export default async function sessionRoutes(app: FastifyInstance) {
   // Get recording URL — candidate owner or employer of the session's job
   app.get("/api/v1/sessions/:id/recording", { preHandler: authGuard }, async (request, reply) => {
     const { id } = request.params as { id: string };
+    if (!uuidParam.safeParse(id).success) {
+      return reply.status(404).send({ error: "Session not found" });
+    }
 
     const [session] = await db
       .select()
@@ -242,6 +262,9 @@ export default async function sessionRoutes(app: FastifyInstance) {
     { preHandler: requireRole("employer_admin") },
     async (request, reply) => {
       const { id } = request.params as { id: string };
+      if (!uuidParam.safeParse(id).success) {
+        return reply.status(404).send({ error: "Session not found" });
+      }
       const body = decisionSchema.parse(request.body);
 
       const [session] = await db
@@ -277,6 +300,9 @@ export default async function sessionRoutes(app: FastifyInstance) {
   // Delete session (with transcript + evaluation via cascade)
   app.delete("/api/v1/sessions/:id", { preHandler: authGuard }, async (request, reply) => {
     const { id } = request.params as { id: string };
+    if (!uuidParam.safeParse(id).success) {
+      return reply.status(404).send({ error: "Session not found" });
+    }
 
     const [session] = await db
       .select()

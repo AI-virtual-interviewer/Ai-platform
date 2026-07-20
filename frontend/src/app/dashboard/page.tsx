@@ -77,7 +77,7 @@ function EmployerDashboard() {
         Welcome back, {user?.fullName || "there"}. Here is the current state of your workspace.
       </p>
 
-      <div className="grid md:grid-cols-4 gap-4 mb-10">
+      <div className="grid md:grid-cols-4 gap-4 mb-2">
         {[
           { label: "Active Jobs", value: jobs.filter((j) => j.isActive).length },
           { label: "Candidates", value: pipeline.length },
@@ -89,6 +89,10 @@ function EmployerDashboard() {
           </Card>
         ))}
       </div>
+      {/* Candidate stats are aggregated per-job; cap the fan-out of requests */}
+      <p className="text-xs text-ink-faint mb-10">
+        {jobs.length > 10 ? "Candidate stats are based on your 10 most recent jobs." : " "}
+      </p>
 
       <Card padded={false}>
         <div className="flex items-center justify-between px-6 py-4 border-b border-line">

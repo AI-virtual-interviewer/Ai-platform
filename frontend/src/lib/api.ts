@@ -2,6 +2,18 @@ import { getAccessToken, setAccessToken } from "./auth";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
 
+/** Error carrying the HTTP status and parsed response body. */
+export class ApiError extends Error {
+  status: number;
+  body: any;
+  constructor(message: string, status: number, body?: any) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.body = body;
+  }
+}
+
 /**
  * Obtain a fresh access token using the httpOnly refreshToken cookie.
  * Returns the new token, or null if the cookie is missing/expired/revoked.
@@ -38,16 +50,16 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       const retryRes = await fetch(`${API_URL}${path}`, { ...options, headers, credentials: "include" });
       if (retryRes.ok) return retryRes.json();
       const err = await retryRes.json().catch(() => ({ error: "Request failed" }));
-      throw new Error(err.error || `HTTP ${retryRes.status}`);
+      throw new ApiError(err.error || `HTTP ${retryRes.status}`, retryRes.status, err);
     }
     setAccessToken(null);
     if (typeof window !== "undefined") window.location.href = "/login";
-    throw new Error("Session expired");
+    throw new ApiError("Session expired", 401);
   }
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: "Request failed" }));
-    throw new Error(err.error || `HTTP ${res.status}`);
+    throw new ApiError(err.error || `HTTP ${res.status}`, res.status, err);
   }
 
   return res.json();

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth-provider";
-import { getInvitePublic, acceptInvite } from "@/lib/api";
+import { getInvitePublic, acceptInvite, ApiError } from "@/lib/api";
 import { Loader2, Clock, Mail, Briefcase } from "lucide-react";
 import Card from "@/components/ui/card";
 import Badge from "@/components/ui/badge";
@@ -40,6 +40,11 @@ export default function InvitePage() {
       const data = await acceptInvite(token);
       router.push(`/interview/${data.session.id}`);
     } catch (err: any) {
+      // Same candidate revisiting an already-used link: send them to their interview
+      if (err instanceof ApiError && err.status === 409 && err.body?.sessionId) {
+        router.push(`/results/${err.body.sessionId}`);
+        return;
+      }
       setActionError(err.message || "Could not start the interview");
       setStarting(false);
     }

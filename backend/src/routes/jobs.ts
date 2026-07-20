@@ -20,6 +20,8 @@ const createJobSchema = z.object({
   publicUrlSlug: z.string().min(3).regex(/^[a-z0-9-]+$/),
 });
 
+const uuidParam = z.string().uuid();
+
 const updateJobSchema = z.object({
   title: z.string().min(1).optional(),
   templateId: z.string().uuid().optional(),
@@ -68,6 +70,9 @@ export default async function jobRoutes(app: FastifyInstance) {
     { preHandler: requireRole("employer_admin", "employer_viewer") },
     async (request, reply) => {
       const { id } = request.params as { id: string };
+      if (!uuidParam.safeParse(id).success) {
+        return reply.status(404).send({ error: "Job not found" });
+      }
 
       const [row] = await db
         .select({
@@ -109,6 +114,9 @@ export default async function jobRoutes(app: FastifyInstance) {
     { preHandler: requireRole("employer_admin") },
     async (request, reply) => {
       const { id } = request.params as { id: string };
+      if (!uuidParam.safeParse(id).success) {
+        return reply.status(404).send({ error: "Job not found" });
+      }
       const body = updateJobSchema.parse(request.body);
 
       const [job] = await db
@@ -131,6 +139,9 @@ export default async function jobRoutes(app: FastifyInstance) {
     { preHandler: requireRole("employer_admin", "employer_viewer") },
     async (request, reply) => {
       const { id } = request.params as { id: string };
+      if (!uuidParam.safeParse(id).success) {
+        return reply.status(404).send({ error: "Job not found" });
+      }
 
       const [job] = await db
         .select({ id: jobPostings.id })
