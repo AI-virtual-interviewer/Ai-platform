@@ -27,6 +27,9 @@ if (!process.env.INTERNAL_API_KEY) {
 
 const app = Fastify({
   logger: true,
+  // Behind Caddy / Vercel: take the client IP from X-Forwarded-For so the
+  // rate limiter and audit log see real clients instead of the proxy.
+  trustProxy: true,
 });
 
 // Security headers
