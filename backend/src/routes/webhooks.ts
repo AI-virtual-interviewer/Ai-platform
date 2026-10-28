@@ -15,6 +15,15 @@ export default async function webhookRoutes(app: FastifyInstance) {
     process.env.LIVEKIT_API_SECRET || "secret"
   );
 
+  // LiveKit posts webhooks as `application/webhook+json`. Fastify only parses
+  // application/json and text/plain out of the box (anything else is a 415),
+  // and WebhookReceiver needs the raw string to verify the signature.
+  app.addContentTypeParser(
+    "application/webhook+json",
+    { parseAs: "string" },
+    (_req, body, done) => done(null, body)
+  );
+
   app.post("/api/v1/webhooks/livekit", async (request, reply) => {
     const body = request.body as string;
     const authHeader = request.headers.authorization;

@@ -1,12 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useAuth } from "@/components/auth-provider";
-import { Mic, LogOut, LayoutDashboard, BookOpen } from "lucide-react";
+import { useAuth, isEmployer } from "@/components/auth-provider";
+import { Mic, LogOut, LayoutDashboard, BookOpen, Briefcase, FileText, Users } from "lucide-react";
+
+const linkClass =
+  "flex items-center gap-1.5 text-sm font-medium text-ink-secondary hover:text-primary transition";
 
 export default function Navbar() {
   const { user, status, logout } = useAuth();
   const authed = status === "authenticated";
+  const employer = isEmployer(user?.role);
 
   return (
     <nav className="border-b border-line bg-cream/90 backdrop-blur-sm sticky top-0 z-50">
@@ -24,20 +28,37 @@ export default function Navbar() {
           <div className="flex items-center gap-6">
             {authed ? (
               <>
-                <Link
-                  href="/practice"
-                  className="flex items-center gap-1.5 text-sm font-medium text-ink-secondary hover:text-primary transition"
-                >
-                  <BookOpen className="w-4 h-4" />
-                  Practice
-                </Link>
-                <Link
-                  href="/dashboard"
-                  className="flex items-center gap-1.5 text-sm font-medium text-ink-secondary hover:text-primary transition"
-                >
-                  <LayoutDashboard className="w-4 h-4" />
-                  Dashboard
-                </Link>
+                {employer ? (
+                  <>
+                    <Link href="/dashboard" className={linkClass}>
+                      <LayoutDashboard className="w-4 h-4" />
+                      Dashboard
+                    </Link>
+                    <Link href="/dashboard/jobs" className={linkClass}>
+                      <Briefcase className="w-4 h-4" />
+                      Jobs
+                    </Link>
+                    <Link href="/dashboard/templates" className={linkClass}>
+                      <FileText className="w-4 h-4" />
+                      Templates
+                    </Link>
+                    <Link href="/dashboard/team" className={linkClass}>
+                      <Users className="w-4 h-4" />
+                      Team
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    <Link href="/practice" className={linkClass}>
+                      <BookOpen className="w-4 h-4" />
+                      Practice
+                    </Link>
+                    <Link href="/dashboard" className={linkClass}>
+                      <LayoutDashboard className="w-4 h-4" />
+                      Dashboard
+                    </Link>
+                  </>
+                )}
                 <div className="flex items-center gap-3 pl-4 border-l border-line">
                   <span className="text-sm text-ink-muted">{user?.fullName || user?.email}</span>
                   <button

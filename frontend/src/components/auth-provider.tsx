@@ -15,6 +15,7 @@ import {
   register as registerApi,
   logoutApi,
   refreshAccessToken,
+  type RegisterOptions,
 } from "@/lib/api";
 import { setAccessToken } from "@/lib/auth";
 
@@ -25,13 +26,22 @@ export interface AuthUser {
   role: string;
 }
 
+export function isEmployer(role: string | undefined): boolean {
+  return !!role?.startsWith("employer_");
+}
+
 type AuthStatus = "loading" | "authenticated" | "unauthenticated";
 
 interface AuthContextValue {
   user: AuthUser | null;
   status: AuthStatus;
   login: (email: string, password: string) => Promise<AuthUser>;
-  register: (email: string, password: string, fullName: string) => Promise<AuthUser>;
+  register: (
+    email: string,
+    password: string,
+    fullName: string,
+    options?: RegisterOptions
+  ) => Promise<AuthUser>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -77,8 +87,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const register = useCallback(
-    async (email: string, password: string, fullName: string) => {
-      const data = await registerApi(email, password, fullName);
+    async (email: string, password: string, fullName: string, options?: RegisterOptions) => {
+      const data = await registerApi(email, password, fullName, options);
       setAccessToken(data.accessToken);
       setUser(data.user);
       setStatus("authenticated");

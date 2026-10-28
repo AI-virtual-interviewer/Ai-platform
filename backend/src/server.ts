@@ -11,6 +11,7 @@ import sessionRoutes from "./routes/sessions.js";
 import templateRoutes from "./routes/templates.js";
 import evaluationRoutes from "./routes/evaluations.js";
 import jobRoutes from "./routes/jobs.js";
+import invitationRoutes from "./routes/invitations.js";
 import webhookRoutes from "./routes/webhooks.js";
 import { registerMetrics } from "./metrics.js";
 
@@ -26,6 +27,9 @@ if (!process.env.INTERNAL_API_KEY) {
 
 const app = Fastify({
   logger: true,
+  // Behind Caddy / Vercel: take the client IP from X-Forwarded-For so the
+  // rate limiter and audit log see real clients instead of the proxy.
+  trustProxy: true,
 });
 
 // Security headers
@@ -80,6 +84,7 @@ await app.register(sessionRoutes);
 await app.register(templateRoutes);
 await app.register(evaluationRoutes);
 await app.register(jobRoutes);
+await app.register(invitationRoutes);
 await app.register(webhookRoutes);
 
 // Start

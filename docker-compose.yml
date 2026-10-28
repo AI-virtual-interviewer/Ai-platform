@@ -38,6 +38,7 @@ services:
     environment:
       # In-network addresses override the localhost values in .env
       # (.env is written for running the backend directly on the host)
+      - NODE_ENV=production
       - DATABASE_URL=postgresql://${DB_USER:-interview}:${DB_PASSWORD:-interview_secret}@postgres:5432/${DB_NAME:-interview_platform}
       - REDIS_URL=redis://:${REDIS_PASSWORD:-redis_secure_pass_2026}@redis:6379
       - LIVEKIT_URL=ws://livekit:7880
