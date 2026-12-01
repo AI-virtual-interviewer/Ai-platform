@@ -1,10 +1,20 @@
-version: "3.9"
-
-# Development overrides - use with: docker compose -f docker-compose.yml -f docker-compose.dev.yml up
-# For Phase 0: just run the infrastructure services, run app code locally
+# Development overrides.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+#
+# Philosophy: Docker runs the *infrastructure* only. The three app processes
+# (backend, frontend, ai-agent) run natively on your machine so you get hot
+# reload and a debugger. Those services are parked in the "production" profile
+# here, which means they never start unless you explicitly ask for that profile.
+#
+# Infra ports are published to localhost so the native processes can reach them.
 
 services:
-  # Don't build app services in dev - run them locally
+  # ---------------------------------------------------------------- app code
+  # Run these natively instead:
+  #   backend   cd backend  && npm run dev     -> :4000
+  #   frontend  cd frontend && npm run dev     -> :3000
+  #   ai-agent  cd ai-agent && python agent.py dev
   web:
     profiles: ["production"]
 
@@ -20,7 +30,30 @@ services:
   egress:
     profiles: ["production"]
 
-  # Only run infrastructure in dev
+  # ------------------------------------------------------------------- minio
+  # Disabled. `minio/minio:latest` and `minio/mc:latest` are no longer
+  # anonymously pullable from Docker Hub, so leaving these enabled breaks
+  # `docker compose up` on any machine without a stale cached copy.
+  #
+  # Nothing in the dev path uses them: the only consumer is
+  # backend/src/services/storage.service.ts, reached from
+  # GET /api/v1/sessions/:id/recording, which returns 404 unless
+  # session.recordingUrl is set -- and that is only ever set by the `egress`
+  # service, which is itself disabled above. The S3 client is constructed at
+  # module load but makes no connection, so the API boots fine without it.
+  #
+  # Re-enabling for recording work means pointing at real S3 or R2, not MinIO.
+  # See DEMO-DEPLOYMENT.md B.6.3 and F.2 for the full reasoning.
+  minio:
+    profiles: ["disabled"]
+
+  minio-init:
+    profiles: ["disabled"]
+
+  # ---------------------------------------------------------------- infra
+  # Self-hosted LiveKit is fine locally -- everything is on loopback, so none
+  # of the NAT/TURN problems that forced LiveKit Cloud in production apply.
+  # Keys come from infra/livekit.yaml (dev values, committed on purpose).
   livekit:
     ports:
       - "7880:7880"
@@ -35,12 +68,8 @@ services:
     ports:
       - "6379:6379"
 
-  minio:
-    ports:
-      - "9000:9000"
-      - "9001:9001"
-
-  # Monitoring in dev
+  # ------------------------------------------------------------- monitoring
+  # Optional. Skip with: --scale prometheus=0 --scale grafana=0
   prometheus:
     ports:
       - "9090:9090"

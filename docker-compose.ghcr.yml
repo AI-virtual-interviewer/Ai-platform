@@ -1,0 +1,23 @@
+# Pull prebuilt images from GHCR instead of compiling on the server.
+#
+# The t3.micro needs 15-30 minutes and 4 GB of swap to build these two images.
+# CI builds them on a 4-core runner in a couple of minutes, so the server only
+# has to pull. Layer this on top of the other two files:
+#
+#   docker compose -f docker-compose.yml \
+#                  -f docker-compose.demo.yml \
+#                  -f docker-compose.ghcr.yml <command>
+#
+# IMAGE_TAG is the git SHA that CI built. It falls back to `latest` so the
+# stack can still be brought up by hand without setting anything.
+#
+# Requires Compose v2.24+ for `!reset` (the server runs v5.7.0).
+
+services:
+  api:
+    build: !reset null
+    image: ghcr.io/ai-virtual-interviewer/ai-interview-platform/api:${IMAGE_TAG:-latest}
+
+  ai-agent:
+    build: !reset null
+    image: ghcr.io/ai-virtual-interviewer/ai-interview-platform/ai-agent:${IMAGE_TAG:-latest}

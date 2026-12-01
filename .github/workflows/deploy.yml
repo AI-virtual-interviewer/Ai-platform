@@ -1,0 +1,153 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Never let two deploys touch the box at once, and never cancel one halfway --
+# a cancelled run could leave migrations applied but the new image not started.
+concurrency:
+  group: deploy-demo
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write      # push to GHCR
+  id-token: write      # request the OIDC token AWS trades for a role
+
+env:
+  AWS_REGION: us-east-1
+
+jobs:
+  build:
+    name: Build ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - service: api
+            context: ./backend
+          - service: ai-agent
+            context: ./ai-agent
+    steps:
+      - uses: actions/checkout@v4
+
+      # GHCR rejects uppercase path segments and the org name has capitals.
+      - name: Compute lowercase image name
+        id: img
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}/${{ matrix.service }}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          push: true
+          tags: |
+            ${{ steps.img.outputs.name }}:${{ github.sha }}
+            ${{ steps.img.outputs.name }}:latest
+          # Layer cache lives in the Actions cache, so unchanged dependency
+          # layers are not rebuilt on every push.
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+  deploy:
+    name: Migrate and deploy
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure AWS credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # The demo box is deliberately stopped between demos. Rather than turning
+      # it on (and silently starting the meter), we skip: the images are already
+      # in GHCR, and the next `demo-up` pulls them.
+      - name: Check instance state
+        id: state
+        env:
+          INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+        run: |
+          STATE=$(aws ec2 describe-instances \
+            --instance-ids "$INSTANCE_ID" \
+            --query "Reservations[].Instances[].State.Name" --output text)
+          echo "state=$STATE" >> "$GITHUB_OUTPUT"
+          echo "Instance $INSTANCE_ID is $STATE"
+
+      - name: Skip deploy (instance stopped)
+        if: steps.state.outputs.state != 'running'
+        run: |
+          {
+            echo "### Deploy skipped"
+            echo ""
+            echo "The demo instance is \`${{ steps.state.outputs.state }}\`, so nothing was deployed."
+            echo "Images for \`${GITHUB_SHA:0:7}\` are in GHCR; the next \`demo-up\` will pull them."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Deploy over SSM
+        if: steps.state.outputs.state == 'running'
+        env:
+          INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+        run: |
+          set -euo pipefail
+
+          # Passed as a file so the shell quoting survives intact.
+          cat > /tmp/ssm-params.json <<EOF
+          {
+            "commands": [
+              "set -euo pipefail",
+              "cd /home/ubuntu/ai-interview-platform",
+              "sudo -u ubuntu git fetch origin main --prune",
+              "sudo -u ubuntu git checkout -f ${GITHUB_SHA}",
+              "sudo -u ubuntu env IMAGE_TAG=${GITHUB_SHA} bash infra/deploy.sh"
+            ]
+          }
+          EOF
+
+          COMMAND_ID=$(aws ssm send-command \
+            --instance-ids "$INSTANCE_ID" \
+            --document-name AWS-RunShellScript \
+            --comment "Deploy ${GITHUB_SHA:0:7}" \
+            --timeout-seconds 600 \
+            --parameters file:///tmp/ssm-params.json \
+            --query Command.CommandId --output text)
+          echo "SSM command: $COMMAND_ID"
+
+          # The built-in waiter gives up after ~100s, which is not enough for an
+          # image pull on a t3.micro. Poll for up to 10 minutes instead.
+          STATUS=Pending
+          for _ in $(seq 1 60); do
+            STATUS=$(aws ssm get-command-invocation \
+              --command-id "$COMMAND_ID" --instance-id "$INSTANCE_ID" \
+              --query Status --output text 2>/dev/null || echo Pending)
+            case "$STATUS" in
+              Success|Failed|Cancelled|TimedOut) break ;;
+            esac
+            sleep 10
+          done
+
+          echo "--- stdout ---"
+          aws ssm get-command-invocation \
+            --command-id "$COMMAND_ID" --instance-id "$INSTANCE_ID" \
+            --query StandardOutputContent --output text || true
+
+          if [ "$STATUS" != "Success" ]; then
+            echo "--- stderr ---"
+            aws ssm get-command-invocation \
+              --command-id "$COMMAND_ID" --instance-id "$INSTANCE_ID" \
+              --query StandardErrorContent --output text || true
+            echo "::error::Deploy finished with status ${STATUS}"
+            exit 1
+          fi
+
+          echo "### Deployed \`${GITHUB_SHA:0:7}\` to the demo box" >> "$GITHUB_STEP_SUMMARY"
