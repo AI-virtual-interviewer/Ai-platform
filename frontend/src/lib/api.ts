@@ -33,6 +33,19 @@ export async function refreshAccessToken(): Promise<string | null> {
   }
 }
 
+/**
+ * Endpoints where a 401 means "these credentials are wrong", not "your session
+ * expired". The refresh-and-redirect path below must not run for them: a failed
+ * login would otherwise trigger a pointless /auth/refresh, then a hard
+ * `window.location.href` reload that destroys the form before its error banner
+ * can render -- and would surface "Session expired" instead of the server's
+ * actual "Invalid credentials".
+ *
+ * /auth/me and /auth/logout are deliberately NOT here. A 401 from those really
+ * does mean the session is gone, so they should still refresh and redirect.
+ */
+const CREDENTIAL_ENDPOINTS = ["/api/v1/auth/login", "/api/v1/auth/register"];
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getAccessToken();
   const headers: Record<string, string> = {
@@ -43,7 +56,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
   const res = await fetch(`${API_URL}${path}`, { ...options, headers, credentials: "include" });
 
-  if (res.status === 401) {
+  if (res.status === 401 && !CREDENTIAL_ENDPOINTS.includes(path)) {
     const newToken = await refreshAccessToken();
     if (newToken) {
       headers["Authorization"] = `Bearer ${newToken}`;

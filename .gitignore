@@ -4,6 +4,7 @@ dist/
 build/
 .env
 .env.example
+.env*.local
 *.log
 __pycache__/
 *.pyc
