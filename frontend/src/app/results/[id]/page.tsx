@@ -9,6 +9,7 @@ import { Loader2, ArrowLeft, RotateCcw, Bot, User } from "lucide-react";
 import Link from "next/link";
 import Card from "@/components/ui/card";
 import SectionLabel from "@/components/ui/section-label";
+import Button from "@/components/ui/button";
 
 const POLL_INTERVAL = 3000;
 const MAX_POLL_DURATION = 120000;
@@ -20,6 +21,8 @@ export default function ResultsPage() {
   const [transcript, setTranscript] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [evaluationLoading, setEvaluationLoading] = useState(false);
+  const [timedOut, setTimedOut] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const startTimeRef = useRef<number>(0);
 
@@ -31,34 +34,44 @@ export default function ResultsPage() {
     setEvaluationLoading(false);
   }, []);
 
+  // Extracted so "Check again" can restart it without a full page reload.
+  const startPolling = useCallback(() => {
+    stopPolling();
+    setTimedOut(false);
+    setElapsed(0);
+    setEvaluationLoading(true);
+    startTimeRef.current = Date.now();
+
+    pollingRef.current = setInterval(async () => {
+      const waited = Date.now() - startTimeRef.current;
+      setElapsed(Math.floor(waited / 1000));
+
+      if (waited > MAX_POLL_DURATION) {
+        stopPolling();
+        setTimedOut(true);
+        return;
+      }
+      try {
+        const updated = await getSession(id);
+        if (updated.evaluation) {
+          setData(updated);
+          stopPolling();
+        }
+      } catch {}
+    }, POLL_INTERVAL);
+  }, [id, stopPolling]);
+
   useEffect(() => {
     Promise.all([getSession(id), getTranscript(id)])
       .then(([sessionData, transcriptData]) => {
         setData(sessionData);
         setTranscript(transcriptData.transcript);
-
-        if (!sessionData.evaluation) {
-          setEvaluationLoading(true);
-          startTimeRef.current = Date.now();
-          pollingRef.current = setInterval(async () => {
-            if (Date.now() - startTimeRef.current > MAX_POLL_DURATION) {
-              stopPolling();
-              return;
-            }
-            try {
-              const updated = await getSession(id);
-              if (updated.evaluation) {
-                setData(updated);
-                stopPolling();
-              }
-            } catch {}
-          }, POLL_INTERVAL);
-        }
+        if (!sessionData.evaluation) startPolling();
       })
       .finally(() => setLoading(false));
 
     return () => stopPolling();
-  }, [id, router, stopPolling]);
+  }, [id, startPolling, stopPolling]);
 
   if (loading) {
     return (
@@ -103,13 +116,28 @@ export default function ResultsPage() {
             <Loader2 className="w-10 h-10 animate-spin text-primary" />
             <div className="text-center">
               <p className="text-lg font-medium text-ink">Analyzing your interview...</p>
-              <p className="text-sm text-ink-muted mt-1">Our AI is evaluating your performance. This usually takes 10–20 seconds.</p>
+              {/* Past the expected window, stop repeating a promise the page is
+                  visibly not keeping and show the real elapsed time instead. */}
+              <p className="text-sm text-ink-muted mt-1">
+                {elapsed < 25
+                  ? "Our AI is evaluating your performance. This usually takes 10–20 seconds."
+                  : `Still working — ${elapsed}s elapsed. This is longer than usual.`}
+              </p>
             </div>
           </div>
         </Card>
       ) : (
         <div className="bg-warning-light border border-warning/30 rounded-card p-8 mb-8 text-center">
-          <p className="text-warning">Evaluation timed out. Please refresh the page to try again.</p>
+          <p className="text-warning font-medium">
+            {timedOut ? "We couldn't load your evaluation." : "No evaluation is available for this interview."}
+          </p>
+          <p className="text-sm text-ink-muted mt-2 max-w-md mx-auto">
+            Your transcript is saved below and nothing has been lost. Scoring runs
+            after the interview and occasionally fails or lags behind.
+          </p>
+          <Button onClick={startPolling} className="mt-5">
+            Check again
+          </Button>
         </div>
       )}
 
