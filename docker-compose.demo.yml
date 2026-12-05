@@ -1,0 +1,62 @@
+# Demo / pilot: API + agent + data on AWS, frontend on Vercel, media on LiveKit Cloud.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d
+#
+# infra/deploy.sh layers this over docker-compose.yml (and docker-compose.ghcr.yml
+# when deploying images built by CI). Everything the demo does not use is parked
+# in the "disabled" profile rather than deleted, so the base file stays intact
+# for local development.
+#
+# Requires Compose v2.24+ for `!reset`.
+services:
+
+  web:               { profiles: ["disabled"] }   # frontend is on Vercel
+  livekit:           { profiles: ["disabled"] }   # media is on LiveKit Cloud
+  egress:            { profiles: ["disabled"] }
+  prometheus:        { profiles: ["disabled"] }
+  grafana:           { profiles: ["disabled"] }
+  postgres-exporter: { profiles: ["disabled"] }
+  redis-exporter:    { profiles: ["disabled"] }
+  minio:             { profiles: ["disabled"] }   # image no longer public; recordings are off
+  minio-init:        { profiles: ["disabled"] }
+
+  caddy:
+    # The base file's depends_on names web and livekit, both disabled here.
+    #
+    # Use !override, not !reset. `!reset` empties the value: writing
+    # `volumes: !reset` above a list yields NO volumes at all, which would start
+    # Caddy with its default config and no Caddyfile -- losing TLS entirely.
+    # `!override` replaces the base value with the list given here.
+    depends_on: !override
+      - api
+    # Mount the demo Caddyfile at the same container path as the base file's.
+    # infra/Caddyfile is the local-dev config (:80 -> web:3000) and would drop
+    # TLS and proxy to a frontend container that does not exist here.
+    volumes: !override
+      - ./infra/Caddyfile.demo:/etc/caddy/Caddyfile
+      - caddy_data:/data
+      - caddy_config:/config
+
+  api:
+    # Caddy terminates TLS and is the only way in; publishing 4000 would expose
+    # the API directly, bypassing it.
+    ports: !reset []
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=postgresql://${DB_USER}:${DB_PASSWORD}@postgres:5432/${DB_NAME}
+      - REDIS_URL=redis://:${REDIS_PASSWORD}@redis:6379
+      - LIVEKIT_URL=${LIVEKIT_URL}
+      - API_BASE_URL=http://api:4000
+      - CORS_ORIGIN=${FRONTEND_ORIGIN}
+
+  ai-agent:
+    # Base depends_on includes the disabled local livekit container.
+    depends_on: !override
+      - api
+    environment:
+      - LIVEKIT_URL=${LIVEKIT_URL}
+      - API_BASE_URL=http://api:4000
+
+  # Data stores stay on the container network only.
+  postgres: { ports: !reset [] }
+  redis:    { ports: !reset [] }

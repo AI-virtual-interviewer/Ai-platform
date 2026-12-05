@@ -1,0 +1,32 @@
+# Demo / pilot reverse proxy.
+#
+# This is NOT infra/Caddyfile. That one is the all-in-one local-dev config: it
+# listens on :80 and proxies to web:3000, livekit and api. In the demo the
+# frontend lives on Vercel and media on LiveKit Cloud, so Caddy fronts the API
+# and nothing else.
+#
+# Naming the host (rather than :80) is what makes Caddy request a Let's Encrypt
+# certificate for it automatically. Vercel reaches this over HTTPS via
+# BACKEND_URL, so losing TLS here takes the whole demo down.
+#
+# CADDY_DOMAIN overrides the host without editing this file. The default is the
+# current demo host, so an .env that does not set it behaves exactly as today.
+{$CADDY_DOMAIN:hireiq.duckdns.org} {
+    header {
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        -Server
+    }
+
+    # Prometheus metrics are not for the public internet. The monitoring stack
+    # is disabled in this deployment anyway; this keeps the path closed if it
+    # is ever turned back on.
+    handle /metrics {
+        respond 404
+    }
+
+    handle {
+        reverse_proxy api:4000
+    }
+}
