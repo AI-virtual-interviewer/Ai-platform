@@ -11,13 +11,21 @@
 # IMAGE_TAG is the git SHA that CI built. It falls back to `latest` so the
 # stack can still be brought up by hand without setting anything.
 #
+# IMAGE_REPO must match what deploy.yml pushed, which is
+# `ghcr.io/${GITHUB_REPOSITORY,,}` -- the repository name lowercased, NOT the
+# project directory name. These drifted once already: this file said
+# `ai-interview-platform` while the repo is `Ai-platform`, so every pull would
+# have failed with "denied" (GHCR's answer for a name that does not exist).
+# deploy.yml now passes IMAGE_REPO explicitly so the two cannot disagree; the
+# default below is only for running this by hand.
+#
 # Requires Compose v2.24+ for `!reset` (the server runs v5.7.0).
 
 services:
   api:
     build: !reset null
-    image: ghcr.io/ai-virtual-interviewer/ai-interview-platform/api:${IMAGE_TAG:-latest}
+    image: ${IMAGE_REPO:-ghcr.io/ai-virtual-interviewer/ai-platform}/api:${IMAGE_TAG:-latest}
 
   ai-agent:
     build: !reset null
-    image: ghcr.io/ai-virtual-interviewer/ai-interview-platform/ai-agent:${IMAGE_TAG:-latest}
+    image: ${IMAGE_REPO:-ghcr.io/ai-virtual-interviewer/ai-platform}/ai-agent:${IMAGE_TAG:-latest}

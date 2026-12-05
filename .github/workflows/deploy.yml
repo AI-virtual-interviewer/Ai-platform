@@ -101,6 +101,12 @@ jobs:
         run: |
           set -euo pipefail
 
+          # Same lowercasing the build job used. Passing it through means the
+          # compose file cannot drift from where the images were actually
+          # pushed -- GHCR answers "denied" for a name that does not exist,
+          # which reads like a permissions problem rather than a typo.
+          IMAGE_REPO="ghcr.io/${GITHUB_REPOSITORY,,}"
+
           # Passed as a file so the shell quoting survives intact.
           cat > /tmp/ssm-params.json <<EOF
           {
@@ -109,7 +115,7 @@ jobs:
               "cd /home/ubuntu/ai-interview-platform",
               "sudo -u ubuntu git fetch origin main --prune",
               "sudo -u ubuntu git checkout -f ${GITHUB_SHA}",
-              "sudo -u ubuntu env IMAGE_TAG=${GITHUB_SHA} bash infra/deploy.sh"
+              "sudo -u ubuntu env IMAGE_TAG=${GITHUB_SHA} IMAGE_REPO=${IMAGE_REPO} bash infra/deploy.sh"
             ]
           }
           EOF
