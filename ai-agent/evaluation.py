@@ -3,6 +3,7 @@
 import json
 import httpx
 from config import settings
+from plugins.factory import DEFAULT_MODELS
 from prompts.evaluation_prompt import build_evaluation_prompt
 
 
@@ -15,30 +16,44 @@ async def run_evaluation(
 
     prompt = build_evaluation_prompt(transcript_entries, scoring_criteria)
 
-    # Use Google Gemini for evaluation (or Groq as fallback)
-    if settings.LLM_PROVIDER == "gemini":
-        import google.generativeai as genai
-        genai.configure(api_key=settings.GOOGLE_API_KEY)
-        model = genai.GenerativeModel("gemini-2.0-flash")
-        response = await model.generate_content_async(prompt)
-        result_text = response.text
-    elif settings.LLM_PROVIDER == "groq":
-        async with httpx.AsyncClient() as client:
-            resp = await client.post(
-                "https://api.groq.com/openai/v1/chat/completions",
-                headers={"Authorization": f"Bearer {settings.GROQ_API_KEY}"},
-                json={
-                    "model": "llama-3.3-70b-versatile",
-                    "messages": [{"role": "user", "content": prompt}],
-                    "temperature": 0.3,
-                },
-                timeout=60,
-            )
-            resp.raise_for_status()
-            result_text = resp.json()["choices"][0]["message"]["content"]
-    else:
-        print(f"Unknown LLM provider for evaluation: {settings.LLM_PROVIDER}")
-        return
+    # Model names come from the same place as the conversational LLM, so a
+    # retirement is fixed once. This path used to pin its own copies of
+    # gemini-2.0-flash and llama-3.3-70b-versatile; both were retired, and the
+    # 404 propagated out of run_evaluation as an unhandled exception. The
+    # candidate was then left on "Analyzing your interview..." forever, because
+    # the results page polls for a row that was never written.
+    provider = settings.LLM_PROVIDER.lower()
+    model = settings.LLM_MODEL or DEFAULT_MODELS.get(provider)
+
+    # Never raise out of here. An empty result_text falls through to the
+    # fallback evaluation below, which still gets posted, so the candidate sees
+    # a finished page instead of a spinner that never resolves.
+    result_text = ""
+    try:
+        if provider == "gemini":
+            import google.generativeai as genai
+            genai.configure(api_key=settings.GOOGLE_API_KEY)
+            gemini_model = genai.GenerativeModel(model)
+            response = await gemini_model.generate_content_async(prompt)
+            result_text = response.text
+        elif provider == "groq":
+            async with httpx.AsyncClient() as client:
+                resp = await client.post(
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    headers={"Authorization": f"Bearer {settings.GROQ_API_KEY}"},
+                    json={
+                        "model": model,
+                        "messages": [{"role": "user", "content": prompt}],
+                        "temperature": 0.3,
+                    },
+                    timeout=60,
+                )
+                resp.raise_for_status()
+                result_text = resp.json()["choices"][0]["message"]["content"]
+        else:
+            print(f"Unknown LLM provider for evaluation: {provider}")
+    except Exception as e:
+        print(f"Evaluation LLM call failed (provider={provider}, model={model}): {e}")
 
     # Parse JSON from response
     try:

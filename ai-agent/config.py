@@ -16,6 +16,13 @@ class Settings(BaseSettings):
     LLM_PROVIDER: str = "gemini"
     TTS_PROVIDER: str = "edge"
 
+    # Override the LLM model without a code change or image rebuild. Empty means
+    # "use the provider's default" in plugins/factory.py. Providers retire models
+    # with no warning -- gemini-2.0-flash and llama-3.3-70b-versatile both went
+    # 404 in production while hardcoded -- so this exists to make the recovery an
+    # .env edit and a container restart.
+    LLM_MODEL: str = ""
+
     # API Keys
     DEEPGRAM_API_KEY: str = ""
     GOOGLE_API_KEY: str = ""
