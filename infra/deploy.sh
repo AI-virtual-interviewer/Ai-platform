@@ -36,6 +36,27 @@ echo "==> Applying database migrations"
 # script via `set -e`, leaving the running stack untouched.
 "${COMPOSE[@]}" run --rm api node dist/db/migrate.js
 
+echo "==> Checking AI providers"
+# Run BEFORE `up -d`, against the newly pulled image, so a broken provider stops
+# the rollout and leaves the previous stack serving.
+#
+# This exists because every agent outage so far has been silent: containers up,
+# /health green, the transcript filling with the candidate's words, and the
+# interview broken anyway. A stub DEEPGRAM_API_KEY, a retired gemini-2.0-flash
+# and a retired llama-3.3-70b-versatile each shipped unnoticed and were found by
+# a human staring at the UI. Nothing else in this script calls the providers.
+if ! "${COMPOSE[@]}" run --rm ai-agent python healthcheck.py; then
+  if [ "${SKIP_PROVIDER_CHECK:-0}" = "1" ]; then
+    echo "!! Provider check failed; continuing because SKIP_PROVIDER_CHECK=1" >&2
+  else
+    echo "!! Provider check failed -- not rolling out." >&2
+    echo "!! The previous stack is still running and untouched." >&2
+    echo "!! Fix the key or model in .env, or re-run with SKIP_PROVIDER_CHECK=1" >&2
+    echo "!! if a provider is merely having an outage." >&2
+    exit 1
+  fi
+fi
+
 echo "==> Starting services"
 "${COMPOSE[@]}" up -d
 
