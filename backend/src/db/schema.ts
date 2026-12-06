@@ -76,7 +76,10 @@ export const interviewSessions = pgTable(
     inviteToken: varchar("invite_token", { length: 255 }).unique(),
     decision: varchar("decision", { length: 20 }),
     decisionNotes: text("decision_notes"),
-    decidedBy: uuid("decided_by").references(() => users.id),
+    // set null, not the default NO ACTION: deleting a recruiter must not be
+    // blocked by decisions they recorded, and the decision itself outlives
+    // them. Matches invitations.invitedBy.
+    decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
     startedAt: timestamp("started_at", { withTimezone: true }),
     endedAt: timestamp("ended_at", { withTimezone: true }),
