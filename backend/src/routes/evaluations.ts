@@ -1,11 +1,24 @@
 import { FastifyInstance } from "fastify";
 import { db } from "../db/index.js";
-import { evaluations, interviewSessions, interviewTemplates, users } from "../db/schema.js";
+import { evaluations, interviewSessions, jobPostings, users } from "../db/schema.js";
 import { eq, inArray, and } from "drizzle-orm";
 import { requireRole } from "../middleware/auth.js";
 
+/**
+ * Both routes scope by the session's JOB tenant, not its template tenant.
+ *
+ * Scoping by template was wrong twice over. Templates may be shared
+ * (`is_public`), in which case `tenant_id` is NULL and `tenant_id = $1` matches
+ * nothing -- so an employer running jobs off any stock template saw an
+ * empty list forever. And a shared template says nothing about who owns the
+ * interview; the job does, and `job_postings.tenant_id` is NOT NULL.
+ *
+ * This is the same rule `canAccessSession()` applies on every other
+ * employer-facing read, so the inner join on job_postings is also what drops
+ * self-serve practice sessions (jobId null) that belong to no employer.
+ */
 export default async function evaluationRoutes(app: FastifyInstance) {
-  // List evaluations (employer dashboard) — tenant-filtered
+  // List evaluations (employer dashboard) — scoped to the caller's tenant
   app.get(
     "/api/v1/evaluations",
     { preHandler: requireRole("employer_admin", "employer_viewer") },
@@ -24,9 +37,9 @@ export default async function evaluationRoutes(app: FastifyInstance) {
         })
         .from(evaluations)
         .innerJoin(interviewSessions, eq(evaluations.sessionId, interviewSessions.id))
-        .innerJoin(interviewTemplates, eq(interviewSessions.templateId, interviewTemplates.id))
+        .innerJoin(jobPostings, eq(interviewSessions.jobId, jobPostings.id))
         .innerJoin(users, eq(interviewSessions.candidateId, users.id))
-        .where(eq(interviewTemplates.tenantId, tenantId));
+        .where(eq(jobPostings.tenantId, tenantId));
 
       return { evaluations: results };
     }
@@ -62,12 +75,12 @@ export default async function evaluationRoutes(app: FastifyInstance) {
         })
         .from(evaluations)
         .innerJoin(interviewSessions, eq(evaluations.sessionId, interviewSessions.id))
-        .innerJoin(interviewTemplates, eq(interviewSessions.templateId, interviewTemplates.id))
+        .innerJoin(jobPostings, eq(interviewSessions.jobId, jobPostings.id))
         .innerJoin(users, eq(interviewSessions.candidateId, users.id))
         .where(
           and(
             inArray(evaluations.sessionId, ids),
-            eq(interviewTemplates.tenantId, tenantId)
+            eq(jobPostings.tenantId, tenantId)
           )
         );
 
