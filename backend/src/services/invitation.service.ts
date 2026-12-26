@@ -11,6 +11,8 @@ const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
  * can take, so an older "sending" row was abandoned by a crash.
  */
 const RECENT_MS = 5 * 60 * 1000;
+/** Give up rather than hold a database connection behind a stuck transaction. */
+const LOCK_TIMEOUT = "5s";
 /** Arbitrary id for the Postgres advisory lock that serialises slot claims. */
 const EMAIL_SLOT_LOCK = 727_001;
 
@@ -32,8 +34,10 @@ interface InviteArgs {
   target:
     | { kind: "candidate"; jobId: string }
     | { kind: "teammate"; inviteRole: "employer_admin" | "employer_viewer" };
-  /** Email again even if the last email was sent, unless that was moments ago. */
+  /** Email again even if an email was already sent, unless that was moments ago. */
   resend?: boolean;
+  /** Act on this pending invitation only, renewing it even if it has lapsed. */
+  invitationId?: string;
   content: (invite: Invitation, url: string) => { subject: string; html: string; text: string };
   log: FastifyBaseLogger;
 }
@@ -45,12 +49,13 @@ interface InviteArgs {
  *
  * Once the rows are saved this never throws. The links work regardless, so a
  * mail problem is reported per invitation rather than failing the request.
+ * With `invitationId`, the result is empty if that one is no longer pending.
  */
 export async function inviteByEmail(
   args: InviteArgs
 ): Promise<{ invitations: Invitation[]; alreadyInvited: string[] }> {
   const emails = [...new Set(args.emails.map((e) => e.toLowerCase()))];
-  const { untouched, claimed, overLimit, slots } = await saveAndClaim(args, emails);
+  const { untouched, claimed, overLimit, slots } = await oneAtATime(() => saveAndClaim(args, emails));
   if (overLimit.length > 0) {
     args.log.warn({ tenantId: args.tenantId, count: overLimit.length }, "daily email limit reached");
   }
@@ -58,16 +63,32 @@ export async function inviteByEmail(
   const delivered = await deliver(claimed, slots, args);
   const byEmail = new Map([...untouched, ...overLimit, ...delivered].map((i) => [i.email, i]));
   return {
-    invitations: emails.map((email) => byEmail.get(email)!),
+    invitations: emails.flatMap((email) => byEmail.get(email) ?? []),
     alreadyInvited: untouched.map((i) => i.email),
   };
 }
 
+/**
+ * Queues claims inside this process, so a burst of invites waits in memory and
+ * uses one database connection instead of filling the pool with lock waiters.
+ * The advisory lock still covers other API instances.
+ */
+let lastClaim: Promise<unknown> = Promise.resolve();
+function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
+  const run = lastClaim.then(task);
+  lastClaim = run.catch(() => {});
+  return run;
+}
+
 /** One transaction: find or create the rows, and claim daily-limit slots for them. */
-async function saveAndClaim({ tenantId, invitedBy, target, resend }: InviteArgs, emails: string[]) {
+async function saveAndClaim(
+  { tenantId, invitedBy, target, resend, invitationId }: InviteArgs,
+  emails: string[]
+) {
   return db.transaction(async (tx) => {
     // Without this, parallel requests would each read the same count and
     // together exceed the limits, or each create a link for the same person.
+    await tx.execute(sql`select set_config('lock_timeout', ${LOCK_TIMEOUT}, true)`);
     await tx.execute(sql`select pg_advisory_xact_lock(${EMAIL_SLOT_LOCK})`);
     const now = new Date();
     const expiresAt = new Date(now.getTime() + INVITE_TTL_MS);
@@ -82,7 +103,7 @@ async function saveAndClaim({ tenantId, invitedBy, target, resend }: InviteArgs,
           target.kind === "candidate" ? eq(invitations.jobId, target.jobId) : isNull(invitations.jobId),
           inArray(invitations.email, emails),
           eq(invitations.status, "pending"),
-          gt(invitations.expiresAt, now)
+          invitationId ? eq(invitations.id, invitationId) : gt(invitations.expiresAt, now)
         )
       )
       .orderBy(desc(invitations.createdAt));
@@ -94,15 +115,15 @@ async function saveAndClaim({ tenantId, invitedBy, target, resend }: InviteArgs,
         .update(invitations)
         .set({ inviteRole: target.inviteRole })
         .where(inArray(invitations.id, open.map((i) => i.id)));
+      for (const invite of open) invite.inviteRole = target.inviteRole;
     }
 
     const isDone = (i: Invitation) => {
-      // The email names the role, so a changed role needs a new email.
-      if (target.kind === "teammate" && i.inviteRole !== target.inviteRole) return false;
       const recent =
         !!i.emailAttemptedAt && now.getTime() - i.emailAttemptedAt.getTime() < RECENT_MS;
-      if (i.emailStatus === "sending") return recent;
-      return i.emailStatus === "sent" && (!resend || recent);
+      // "unknown" may have been delivered, so it waits like the others.
+      if (recent && ["sending", "sent", "unknown"].includes(i.emailStatus ?? "")) return true;
+      return !resend && i.emailSentAt !== null;
     };
 
     const existing = new Map<string, Invitation>();
@@ -112,7 +133,7 @@ async function saveAndClaim({ tenantId, invitedBy, target, resend }: InviteArgs,
     }
     const untouched = [...existing.values()].filter(isDone);
     const retryIds = [...existing.values()].filter((i) => !isDone(i)).map((i) => i.id);
-    const newEmails = emails.filter((email) => !existing.has(email));
+    const newEmails = invitationId ? [] : emails.filter((email) => !existing.has(email));
 
     const pending: Invitation[] = [];
     if (retryIds.length > 0) {
@@ -167,8 +188,10 @@ async function saveAndClaim({ tenantId, invitedBy, target, resend }: InviteArgs,
         .returning({ id: emailSends.id });
       [...granted].forEach((inviteId, i) => slots.set(inviteId, rows[i].id));
     }
-    if (denied.size > 0) {
-      await tx.update(invitations).set(deny).where(inArray(invitations.id, [...denied]));
+    // One that was emailed before stays "sent"; only this response says no.
+    const neverSent = pending.filter((i) => denied.has(i.id) && !i.emailSentAt).map((i) => i.id);
+    if (neverSent.length > 0) {
+      await tx.update(invitations).set(deny).where(inArray(invitations.id, neverSent));
     }
 
     return {
@@ -201,33 +224,59 @@ async function deliver(
     results = invites.map(() => ({ status: "unknown", detail: String(err) }));
   }
 
-  const updated = invites.map((invite, i) => {
+  const now = new Date();
+  const outcomes = invites.map((invite, i) => {
     const result = results[i];
+    const emailError =
+      result.status === "failed"
+        ? ERRORS[result.reason]
+        : result.status === "unknown"
+          ? ERRORS.unknown
+          : null;
     return {
       ...invite,
-      emailStatus: result.status,
-      emailError:
-        result.status === "failed"
-          ? ERRORS[result.reason]
-          : result.status === "unknown"
-            ? ERRORS.unknown
-            : null,
+      emailStatus: result.status as string,
+      emailError,
+      emailSentAt: result.status === "sent" ? now : invite.emailSentAt,
     };
   });
-  // Give back slots for emails that definitely did not go out. An unconfirmed
-  // one may have, so it keeps its slot.
+
+  // Give back slots for emails that never reached the provider. A refused
+  // address keeps its slot, or endless bad addresses could be tried for free;
+  // an unconfirmed email keeps it because it may have gone out.
   const unused = invites
-    .filter((_, i) => results[i].status === "failed" || results[i].status === "skipped")
+    .filter((_, i) => {
+      const result = results[i];
+      return result.status === "skipped" || (result.status === "failed" && result.reason !== "rejected");
+    })
     .flatMap((invite) => slots.get(invite.id) ?? []);
+
+  // One update per distinct outcome, not per invitation.
+  type Group = { set: Partial<Invitation>; ids: string[] };
+  const groups = new Map<string, Group>();
+  for (const { id, emailStatus, emailError, emailSentAt } of outcomes) {
+    // As above: a failed resend does not erase an earlier success.
+    const set =
+      emailStatus === "sent"
+        ? { emailStatus, emailError, emailSentAt }
+        : emailSentAt
+          ? { emailStatus: "sent", emailError: null }
+          : { emailStatus, emailError };
+    const key = JSON.stringify(set);
+    const group: Group = groups.get(key) ?? { set, ids: [] };
+    group.ids.push(id);
+    groups.set(key, group);
+  }
+
   try {
-    if (unused.length > 0) await db.delete(emailSends).where(inArray(emailSends.id, unused));
-    await Promise.all(
-      updated.map(({ id, emailStatus, emailError }) =>
-        db.update(invitations).set({ emailStatus, emailError }).where(eq(invitations.id, id))
-      )
-    );
+    await db.transaction(async (tx) => {
+      if (unused.length > 0) await tx.delete(emailSends).where(inArray(emailSends.id, unused));
+      for (const { set, ids } of groups.values()) {
+        await tx.update(invitations).set(set).where(inArray(invitations.id, ids));
+      }
+    });
   } catch (err) {
     log.error(err, "could not record invitation email status");
   }
-  return updated;
+  return outcomes;
 }

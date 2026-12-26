@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS "email_sends" (
 ALTER TABLE "invitations" ADD COLUMN "email_status" varchar(20);--> statement-breakpoint
 ALTER TABLE "invitations" ADD COLUMN "email_error" text;--> statement-breakpoint
 ALTER TABLE "invitations" ADD COLUMN "email_attempted_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "invitations" ADD COLUMN "email_sent_at" timestamp with time zone;--> statement-breakpoint
 DO $$ BEGIN
  ALTER TABLE "email_sends" ADD CONSTRAINT "email_sends_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE set null ON UPDATE no action;
 EXCEPTION

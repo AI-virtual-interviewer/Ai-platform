@@ -46,7 +46,7 @@ export default function TeamPage() {
       setInviteLink(`${window.location.origin}/invite/${data.invitation.token}`);
       setInviteNote(
         data.recentlyEmailed
-          ? `${data.invitation.email} was emailed a few minutes ago, so no new email was sent.`
+          ? `The role is saved. ${data.invitation.email} was emailed a few minutes ago, so no new email was sent.`
           : data.invitation.emailStatus === "sent"
           ? `Invitation emailed to ${data.invitation.email}.`
           : data.invitation.emailStatus === "failed"

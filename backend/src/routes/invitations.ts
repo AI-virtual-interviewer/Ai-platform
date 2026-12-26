@@ -6,7 +6,7 @@ import { eq, and, desc } from "drizzle-orm";
 import { authGuard, requireRole } from "../middleware/auth.js";
 import { createInterviewSession } from "../services/session.service.js";
 import { inviteByEmail, type Invitation } from "../services/invitation.service.js";
-import { candidateInviteEmail, hasLink, teamInviteEmail } from "../services/email/templates.js";
+import { candidateInviteEmail, teamInviteEmail } from "../services/email/templates.js";
 
 const uuidParam = z.string().uuid();
 
@@ -46,19 +46,8 @@ async function loadInviteJob(jobId: string, tenantId: string) {
 }
 type InviteJob = NonNullable<Awaited<ReturnType<typeof loadInviteJob>>>;
 
-/** Why candidates cannot be invited to this job right now, if they cannot. */
-function inviteBlocker(job: InviteJob): { status: number; error: string } | null {
-  // The accept route turns candidates away from a paused job.
-  if (!job.isActive) {
-    return { status: 409, error: "This job is paused. Activate it before inviting candidates." };
-  }
-  if (hasLink(job.title) || hasLink(job.companyName)) {
-    return { status: 400, error: LINK_ERROR };
-  }
-  return null;
-}
-
-const LINK_ERROR = "Names used in invitation emails cannot contain a web link";
+// The accept route turns candidates away from a paused job.
+const PAUSED_ERROR = "This job is paused. Activate it before inviting candidates.";
 
 const candidateContent = (job: InviteJob) => (invite: Invitation, url: string) =>
   candidateInviteEmail({
@@ -85,8 +74,7 @@ export default async function invitationRoutes(app: FastifyInstance) {
       if (!job) {
         return reply.status(404).send({ error: "Job not found" });
       }
-      const blocker = inviteBlocker(job);
-      if (blocker) return reply.status(blocker.status).send({ error: blocker.error });
+      if (!job.isActive) return reply.status(409).send({ error: PAUSED_ERROR });
 
       return inviteByEmail({
         tenantId: request.user.tenantId!,
@@ -121,8 +109,7 @@ export default async function invitationRoutes(app: FastifyInstance) {
       if (invite.status !== "pending") {
         return reply.status(409).send({ error: `This invitation is already ${invite.status}` });
       }
-      const blocker = inviteBlocker(job);
-      if (blocker) return reply.status(blocker.status).send({ error: blocker.error });
+      if (!job.isActive) return reply.status(409).send({ error: PAUSED_ERROR });
 
       const result = await inviteByEmail({
         tenantId: request.user.tenantId!,
@@ -130,9 +117,13 @@ export default async function invitationRoutes(app: FastifyInstance) {
         emails: [invite.email],
         target: { kind: "candidate", jobId },
         resend: true,
+        invitationId,
         content: candidateContent(job),
         log: request.log,
       });
+      if (result.invitations.length === 0) {
+        return reply.status(409).send({ error: "This invitation has just been used" });
+      }
       return {
         invitation: result.invitations[0],
         recentlyEmailed: result.alreadyInvited.length > 0,
@@ -354,9 +345,6 @@ export default async function invitationRoutes(app: FastifyInstance) {
         .limit(1);
       if (!inviter) {
         return reply.status(403).send({ error: "You are no longer a member of this team" });
-      }
-      if (hasLink(inviter.companyName) || hasLink(inviter.fullName)) {
-        return reply.status(400).send({ error: LINK_ERROR });
       }
 
       const result = await inviteByEmail({

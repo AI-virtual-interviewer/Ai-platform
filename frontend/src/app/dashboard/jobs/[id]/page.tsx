@@ -115,6 +115,9 @@ export default function JobDetailPage() {
         setNotice(`Invitation emailed again to ${invite.email}.`);
       }
       await load();
+      if (invitation.emailStatus === "failed") {
+        setError(`${invite.email} was not emailed: ${invitation.emailError}`);
+      }
     } catch (err: any) {
       setError(err.message || "Failed to resend the invitation");
     } finally {
@@ -235,7 +238,7 @@ export default function JobDetailPage() {
                   )}
                   {(invite.emailStatus === "unknown" || invite.emailStatus === "sending") && (
                     <p className="text-xs text-danger">
-                      Email not confirmed. Copy the link, or resend it.
+                      Email not confirmed. Copy the link, or resend it in a few minutes.
                     </p>
                   )}
                 </div>

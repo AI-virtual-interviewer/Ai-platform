@@ -172,6 +172,8 @@ export const invitations = pgTable(
     emailStatus: varchar("email_status", { length: 20 }),
     emailError: text("email_error"),
     emailAttemptedAt: timestamp("email_attempted_at", { withTimezone: true }),
+    // Last time the provider accepted an email; a later failed resend keeps it.
+    emailSentAt: timestamp("email_sent_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
   },
   (table) => ({
@@ -181,7 +183,7 @@ export const invitations = pgTable(
 );
 
 /**
- * One row per email that went out or may have, counted for the daily limits.
+ * One row per email the provider accepted, refused or may have accepted, counted for the daily limits.
  * Separate from invitations because one invitation can be emailed several
  * times, and SET NULL so deleting a company does not hand back its slots.
  */

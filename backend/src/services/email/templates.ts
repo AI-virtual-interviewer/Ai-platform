@@ -11,13 +11,21 @@ const escapeHtml = (value: string) =>
 // Names and titles are user input; keep them on one line in subjects and text.
 const oneLine = (value: string) => value.replace(/\s+/g, " ").trim();
 
+const MAX_NAME = 120;
+
 /**
- * True if a name contains a web link. Employers choose these names, and they
- * are mailed from our domain, so a link here is a phishing risk. Names such as
- * "Booking.com" or "Node.js/React Developer" are fine.
+ * Prepares a name for the email body. Employers choose these names and they are
+ * mailed from our domain, so a web address in one must not become clickable:
+ * an invisible space after each dot, "@" and ":" stops mail apps linking it
+ * while "Booking.com" or "B.Tech/M.Tech" still reads normally.
  */
-export function hasLink(value: string): boolean {
-  return /:\/\/|\bwww\.|\b[a-z0-9-]+\.(?!(?:js|ts|net)\/)[a-z]{2,}\//i.test(value);
+export function plainName(value: string): string {
+  return shortName(value).replace(/([.\u3002\uFF0E\uFF61@:])(?=\S)/g, "$1\u200B");
+}
+
+function shortName(value: string): string {
+  const line = oneLine(value);
+  return line.length > MAX_NAME ? `${line.slice(0, MAX_NAME - 1).trimEnd()}…` : line;
 }
 
 const formatExpiry = (date: Date) =>
@@ -62,10 +70,10 @@ export function candidateInviteEmail(data: {
   expiresAt: Date;
   url: string;
 }): Content {
-  const company = oneLine(data.companyName);
-  const job = oneLine(data.jobTitle);
+  const company = plainName(data.companyName);
+  const job = plainName(data.jobTitle);
   return render({
-    subject: `Interview invitation: ${job} at ${company}`,
+    subject: `Interview invitation: ${shortName(data.jobTitle)} at ${shortName(data.companyName)}`,
     heading: `You're invited to interview for ${job}`,
     paragraphs: [
       `${company} has invited you to a video interview with an AI interviewer. It takes about ${data.durationMinutes} minutes, and you can start whenever you're ready.`,
@@ -83,13 +91,13 @@ export function teamInviteEmail(data: {
   expiresAt: Date;
   url: string;
 }): Content {
-  const company = oneLine(data.companyName);
+  const company = plainName(data.companyName);
   const access = data.role === "employer_admin" ? "an admin" : "a viewer (read-only)";
   return render({
-    subject: `Join ${company}'s hiring team on InterviewAI`,
+    subject: `Join ${shortName(data.companyName)}'s hiring team on InterviewAI`,
     heading: `Join ${company}'s hiring team`,
     paragraphs: [
-      `${oneLine(data.inviterName)} has invited you to join ${company} on InterviewAI as ${access}.`,
+      `${plainName(data.inviterName)} has invited you to join ${company} on InterviewAI as ${access}.`,
       `Create an account with the email address this was sent to. The link expires on ${formatExpiry(data.expiresAt)}.`,
     ],
     button: { label: "Accept invitation", url: data.url },

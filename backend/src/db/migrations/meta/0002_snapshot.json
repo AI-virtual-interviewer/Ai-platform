@@ -1,5 +1,5 @@
 {
-  "id": "20636315-b4eb-4b2a-bfb9-73fa58282087",
+  "id": "82663cf4-aaee-43ba-8887-08c5ec58b404",
   "prevId": "7552a8a5-39b2-4c7b-8c30-f491701f0ebd",
   "version": "7",
   "dialect": "postgresql",
@@ -593,6 +593,12 @@
         },
         "email_attempted_at": {
           "name": "email_attempted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "email_sent_at": {
+          "name": "email_sent_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false

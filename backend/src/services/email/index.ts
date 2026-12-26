@@ -43,6 +43,11 @@ export function willSend(email: string): boolean {
   return getEmail().provider !== null && !isReservedAddress(email);
 }
 
+/** Providers often repeat the address in their errors; keep it out of the logs. */
+export function maskAddresses(text: string): string {
+  return text.replace(/([^\s<>"'(),:;])[^\s<>"'(),:;]*@(?=[^\s@]+)/g, "$1***@");
+}
+
 /**
  * Sends each message and returns one result per message, in order. Failures
  * are returned and logged, never thrown: the caller's rows already exist.
@@ -79,7 +84,7 @@ export async function sendEmails(
     if (result.status === "failed") failures.add(`${result.reason}: ${result.detail}`);
     if (result.status === "unknown") failures.add(`unknown: ${result.detail}`);
   }
-  if (failures.size > 0) log.error({ ...counts, failures: [...failures] }, "some emails failed or are unconfirmed");
+  if (failures.size > 0) log.error({ ...counts, failures: [...failures].map(maskAddresses) }, "some emails failed or are unconfirmed");
   else log.info(counts, "emails processed");
 
   return results;

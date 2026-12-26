@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { createServer, type AddressInfo, type Socket } from "node:net";
 import { afterEach, test } from "node:test";
 import { loadEmailConfig } from "../src/services/email/config.js";
-import { isReservedAddress } from "../src/services/email/index.js";
+import { isReservedAddress, maskAddresses } from "../src/services/email/index.js";
 import { createResendProvider } from "../src/services/email/resend.js";
 import { classifySmtpError, createSmtpProvider } from "../src/services/email/smtp.js";
-import { candidateInviteEmail, hasLink, teamInviteEmail } from "../src/services/email/templates.js";
+import { candidateInviteEmail, plainName, teamInviteEmail } from "../src/services/email/templates.js";
 
 const message = (to: string) => ({ to, subject: "Hi", html: "<p>Hi</p>", text: "Hi" });
 const realFetch = globalThis.fetch;
@@ -58,11 +58,25 @@ test("config: a malformed sender is caught before any email is sent", () => {
     assert.throws(() => from(bad), /MAIL_FROM must look like/, bad);
 });
 
-test("names: web links are refused, ordinary names are not", () => {
-  for (const bad of ["Verify at https://evil.io", "www.evil.io", "Go to evil.io/login"])
-    assert.equal(hasLink(bad), true, bad);
-  for (const ok of ["Booking.com", "Node.js/React Developer", "ASP.NET/C# Engineer", "CI/CD Lead", "Acme Inc./Labs"])
-    assert.equal(hasLink(ok), false, ok);
+test("names: web addresses are broken up, ordinary names still read the same", () => {
+  for (const name of [
+    "Verify at https://evil.io/login",
+    "evil.com?x=1",
+    "evil.io:8080",
+    "secure-login.net/verify",
+    "203.0.113.5/login",
+    "help@evil.io",
+    "пример.рф/login",
+  ])
+    assert.doesNotMatch(plainName(name), /[^\s\u200B][.@:][^\s\u200B]/, name);
+  for (const name of ["B.Tech/M.Tech Fresher", "Booking.com", "Node.js/React Developer", "Acme Inc."])
+    assert.equal(plainName(name).replaceAll("\u200B", ""), name);
+  assert.ok(plainName("x".repeat(255)).length <= 120);
+});
+
+test("logs: addresses in provider errors are masked", () => {
+  const masked = maskAddresses("550 5.1.1 <jane.doe@gmail.com>: user unknown; bob@acme.io");
+  assert.equal(masked, "550 5.1.1 <j***@gmail.com>: user unknown; b***@acme.io");
 });
 
 test("reserved test domains are recognised, real ones are not", () => {
