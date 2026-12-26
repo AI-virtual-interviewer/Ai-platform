@@ -6,6 +6,7 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
+    "test": "tsx --test test/email.test.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push"
@@ -24,6 +25,7 @@
     "fastify": "^4.28.0",
     "ioredis": "^5.4.1",
     "livekit-server-sdk": "^2.6.1",
+    "nodemailer": "^11.4.0",
     "postgres": "^3.4.4",
     "prom-client": "^15.1.0",
     "uuid": "^10.0.0",
@@ -32,6 +34,7 @@
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^20.14.0",
+    "@types/nodemailer": "^8.0.2",
     "@types/uuid": "^10.0.0",
     "drizzle-kit": "^0.24.0",
     "tsx": "^4.16.0",

@@ -513,6 +513,21 @@ Leaving the placeholder in is what causes the CORS failure in Part E.
 # ─── Public names ────────────────────────────
 FRONTEND_ORIGIN=https://<project>.vercel.app
 
+# ─── Email ───────────────────────────────────
+# log = send nothing. To send for real, use resend, or smtp for any other
+# provider (SES, Postmark, Brevo...). Both need MAIL_FROM on a domain verified
+# with that provider. The API refuses to start if a required value is missing.
+# Links in emails use FRONTEND_ORIGIN unless APP_URL is set.
+EMAIL_PROVIDER=log
+# Most emails one company can send per day (resets at midnight UTC)
+EMAIL_DAILY_LIMIT_PER_COMPANY=50
+# MAIL_FROM="InterviewAI <no-reply@yourdomain.com>"
+# RESEND_API_KEY=
+# SMTP_HOST=
+# SMTP_PORT=587
+# SMTP_USER=
+# SMTP_PASS=
+
 # ─── Database ────────────────────────────────
 DB_USER=interview
 DB_PASSWORD=<DB hex>

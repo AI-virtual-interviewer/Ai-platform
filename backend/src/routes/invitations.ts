@@ -1,10 +1,18 @@
-import { FastifyInstance } from "fastify";
+import { FastifyBaseLogger, FastifyInstance } from "fastify";
 import { z } from "zod";
 import { db } from "../db/index.js";
-import { invitations, jobPostings, interviewTemplates, users } from "../db/schema.js";
-import { eq, and, desc } from "drizzle-orm";
+import { invitations, jobPostings, interviewTemplates, tenants, users } from "../db/schema.js";
+import { eq, and, desc, gte, inArray, sql } from "drizzle-orm";
 import { authGuard, requireRole } from "../middleware/auth.js";
 import { createInterviewSession } from "../services/session.service.js";
+import {
+  dailyLimitPerCompany,
+  inviteUrl,
+  sendEmails,
+  willSend,
+  type SendResult,
+} from "../services/email/index.js";
+import { candidateInviteEmail, teamInviteEmail } from "../services/email/templates.js";
 import { v4 as uuidv4 } from "uuid";
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -30,6 +38,107 @@ function isExpired(invite: { expiresAt: Date | null }): boolean {
   return !!invite.expiresAt && invite.expiresAt.getTime() < Date.now();
 }
 
+type Invitation = typeof invitations.$inferSelect;
+
+// What the recruiter sees. The provider's own message stays in the logs.
+const EMAIL_ERRORS: Record<Extract<SendResult, { status: "failed" }>["reason"], string> = {
+  rejected: "The email provider rejected this address",
+  limit: "Email sending limit reached",
+  unavailable: "The email service is unavailable",
+};
+
+/**
+ * Claims daily-limit slots for these invitations and returns the ids that got
+ * one. The tenant row lock makes parallel requests take turns; without it each
+ * would read the same count and together they could exceed the limit.
+ */
+async function reserveDailyLimit(tenantId: string, ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  return db.transaction(async (tx) => {
+    await tx.select({ id: tenants.id }).from(tenants).where(eq(tenants.id, tenantId)).for("update");
+
+    const now = new Date();
+    // UTC, the same boundary Resend uses for its own daily quota.
+    const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const [{ used }] = await tx
+      .select({ used: sql<number>`count(*)::int` })
+      .from(invitations)
+      .where(and(eq(invitations.tenantId, tenantId), gte(invitations.emailSentAt, dayStart)));
+
+    const granted = ids.slice(0, Math.max(0, dailyLimitPerCompany() - used));
+    if (granted.length > 0) {
+      await tx
+        .update(invitations)
+        .set({ emailStatus: "sending", emailSentAt: now })
+        .where(inArray(invitations.id, granted));
+    }
+    return new Set(granted);
+  });
+}
+
+/**
+ * Emails invitations that are already saved and records each outcome. Never
+ * throws: the invite links work regardless, so a mail problem must not turn
+ * into a failed request that the recruiter retries and duplicates.
+ */
+async function emailInvitations(
+  invites: Invitation[],
+  content: (invite: Invitation, url: string) => { subject: string; html: string; text: string },
+  log: FastifyBaseLogger
+): Promise<Invitation[]> {
+  try {
+    const needSlot = invites.filter((invite) => willSend(invite.email));
+    const granted = await reserveDailyLimit(
+      invites[0].tenantId,
+      needSlot.map((invite) => invite.id)
+    );
+    const overLimit = new Set(needSlot.filter((i) => !granted.has(i.id)).map((i) => i.id));
+    if (overLimit.size > 0) {
+      log.warn({ tenantId: invites[0].tenantId, count: overLimit.size }, "company daily email limit reached");
+    }
+
+    const toSend = invites.filter((invite) => !overLimit.has(invite.id));
+    const results = await sendEmails(
+      toSend.map((invite) => ({
+        to: invite.email,
+        ...content(invite, inviteUrl(invite.token)),
+      })),
+      log
+    );
+    const resultById = new Map(toSend.map((invite, i) => [invite.id, results[i]]));
+
+    const updated = invites.map((invite) => {
+      const result = resultById.get(invite.id);
+      if (!result) {
+        return {
+          ...invite,
+          emailStatus: "failed",
+          emailError: `Your company's daily limit of ${dailyLimitPerCompany()} emails is reached`,
+          emailSentAt: null,
+        };
+      }
+      return {
+        ...invite,
+        emailStatus: result.status,
+        emailError: result.status === "failed" ? EMAIL_ERRORS[result.reason] : null,
+        emailSentAt: result.status === "sent" ? new Date() : null,
+      };
+    });
+    await Promise.all(
+      updated.map(({ id, emailStatus, emailError, emailSentAt }) =>
+        db
+          .update(invitations)
+          .set({ emailStatus, emailError, emailSentAt })
+          .where(eq(invitations.id, id))
+      )
+    ).catch((err) => log.error(err, "could not record invitation email status"));
+    return updated;
+  } catch (err) {
+    log.error(err, "invitation emails failed");
+    return invites;
+  }
+}
+
 export default async function invitationRoutes(app: FastifyInstance) {
   // Bulk-invite candidates to a job
   app.post(
@@ -43,8 +152,14 @@ export default async function invitationRoutes(app: FastifyInstance) {
       const body = createJobInvitesSchema.parse(request.body);
 
       const [job] = await db
-        .select()
+        .select({
+          title: jobPostings.title,
+          companyName: tenants.name,
+          durationMinutes: interviewTemplates.durationMinutes,
+        })
         .from(jobPostings)
+        .innerJoin(tenants, eq(jobPostings.tenantId, tenants.id))
+        .innerJoin(interviewTemplates, eq(jobPostings.templateId, interviewTemplates.id))
         .where(and(eq(jobPostings.id, jobId), eq(jobPostings.tenantId, request.user.tenantId!)))
         .limit(1);
 
@@ -68,7 +183,20 @@ export default async function invitationRoutes(app: FastifyInstance) {
         )
         .returning();
 
-      return { invitations: created };
+      return {
+        invitations: await emailInvitations(
+          created,
+          (invite, url) =>
+            candidateInviteEmail({
+              companyName: job.companyName,
+              jobTitle: job.title,
+              durationMinutes: job.durationMinutes,
+              expiresAt: invite.expiresAt,
+              url,
+            }),
+          request.log
+        ),
+      };
     }
   );
 
@@ -278,7 +406,17 @@ export default async function invitationRoutes(app: FastifyInstance) {
         });
       }
 
-      const [invite] = await db
+      const [inviter] = await db
+        .select({ fullName: users.fullName, companyName: tenants.name })
+        .from(users)
+        .innerJoin(tenants, eq(users.tenantId, tenants.id))
+        .where(eq(users.id, request.user.id))
+        .limit(1);
+      if (!inviter) {
+        return reply.status(403).send({ error: "You are no longer a member of this team" });
+      }
+
+      const created = await db
         .insert(invitations)
         .values({
           tenantId: request.user.tenantId!,
@@ -291,7 +429,19 @@ export default async function invitationRoutes(app: FastifyInstance) {
         })
         .returning();
 
-      return { invitation: invite };
+      const [invitation] = await emailInvitations(
+        created,
+        (invite, url) =>
+          teamInviteEmail({
+            companyName: inviter.companyName,
+            inviterName: inviter.fullName,
+            role: body.role,
+            expiresAt: invite.expiresAt,
+            url,
+          }),
+        request.log
+      );
+      return { invitation };
     }
   );
 }

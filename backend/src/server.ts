@@ -14,6 +14,7 @@ import jobRoutes from "./routes/jobs.js";
 import invitationRoutes from "./routes/invitations.js";
 import webhookRoutes from "./routes/webhooks.js";
 import { registerMetrics } from "./metrics.js";
+import { loadEmailConfig } from "./services/email/config.js";
 
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET === "change-this-to-a-random-64-char-string") {
   console.error("FATAL: JWT_SECRET must be set to a secure random value");
@@ -22,6 +23,13 @@ if (!process.env.JWT_SECRET || process.env.JWT_SECRET === "change-this-to-a-rand
 
 if (!process.env.INTERNAL_API_KEY) {
   console.error("FATAL: INTERNAL_API_KEY must be set for internal service auth");
+  process.exit(1);
+}
+
+try {
+  loadEmailConfig();
+} catch (err) {
+  console.error(`FATAL: ${(err as Error).message}`);
   process.exit(1);
 }
 

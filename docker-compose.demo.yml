@@ -48,6 +48,8 @@ services:
       - LIVEKIT_URL=${LIVEKIT_URL}
       - API_BASE_URL=http://api:4000
       - CORS_ORIGIN=${FRONTEND_ORIGIN}
+      # Base for links in emails. The EMAIL_*/SMTP_*/RESEND_* settings come from .env.
+      - APP_URL=${APP_URL:-${FRONTEND_ORIGIN}}
 
   ai-agent:
     # Base depends_on includes the disabled local livekit container.

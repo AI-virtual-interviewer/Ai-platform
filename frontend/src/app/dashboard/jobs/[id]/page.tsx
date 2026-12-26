@@ -176,11 +176,11 @@ export default function JobDetailPage() {
             />
             <Button type="submit" disabled={sending} className="self-end">
               {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-              {sending ? "Creating..." : "Create invites"}
+              {sending ? "Sending..." : "Send invites"}
             </Button>
           </form>
           <p className="text-xs text-ink-faint mt-2">
-            Each address gets a single-use link bound to that email. Copy the links below and send them.
+            Each address is emailed a single-use link bound to that email. If an email isn&apos;t sent, copy the link below and send it yourself.
           </p>
         </Card>
       )}
@@ -197,7 +197,12 @@ export default function JobDetailPage() {
                   <p className="text-sm text-ink font-medium">{invite.email}</p>
                   <p className="text-xs text-ink-faint">
                     Expires {new Date(invite.expiresAt).toLocaleDateString()}
+                    {invite.emailStatus === "sent" && " · Email sent"}
+                    {invite.emailStatus === "skipped" && " · Not emailed"}
                   </p>
+                  {invite.emailStatus === "failed" && (
+                    <p className="text-xs text-danger">Email not sent: {invite.emailError}</p>
+                  )}
                 </div>
                 <div className="flex items-center gap-4">
                   <Badge
