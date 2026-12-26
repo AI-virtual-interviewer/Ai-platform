@@ -4,7 +4,7 @@ import { afterEach, test } from "node:test";
 import { loadEmailConfig } from "../src/services/email/config.js";
 import { isReservedAddress } from "../src/services/email/index.js";
 import { createResendProvider } from "../src/services/email/resend.js";
-import { createSmtpProvider } from "../src/services/email/smtp.js";
+import { classifySmtpError, createSmtpProvider } from "../src/services/email/smtp.js";
 import { candidateInviteEmail, teamInviteEmail } from "../src/services/email/templates.js";
 
 const message = (to: string) => ({ to, subject: "Hi", html: "<p>Hi</p>", text: "Hi" });
@@ -17,7 +17,7 @@ test("config: defaults to log and needs nothing else", () => {
   assert.deepEqual(loadEmailConfig({}), {
     provider: "log",
     appUrl: "http://localhost:3000",
-    dailyLimitPerCompany: 50,
+    dailyLimits: { perCompany: 50, total: 90 },
   });
 });
 
@@ -38,6 +38,15 @@ test("config: switching provider only needs env", () => {
   const smtp = loadEmailConfig({ ...base, EMAIL_PROVIDER: "smtp", SMTP_HOST: "h", SMTP_PORT: "465" });
   assert.equal(resend.appUrl, "https://app.acme.io");
   assert.equal(smtp.provider === "smtp" && smtp.secure, true);
+
+  const secure = (env: Record<string, string>) => {
+    const c = loadEmailConfig({ ...base, EMAIL_PROVIDER: "smtp", SMTP_HOST: "h", ...env });
+    return c.provider === "smtp" && c.secure;
+  };
+  assert.equal(secure({ SMTP_PORT: "2465" }), true);
+  assert.equal(secure({ SMTP_PORT: "587" }), false);
+  assert.equal(secure({ SMTP_PORT: "8465", SMTP_SECURE: "true" }), true);
+  assert.throws(() => secure({ SMTP_SECURE: "yes" }), /true or false/);
 });
 
 test("reserved test domains are recognised, real ones are not", () => {
@@ -91,28 +100,101 @@ test("resend: one bad address does not block the others", async () => {
     (init!.body as string).includes("bad@")
       ? Response.json({ message: "invalid to" }, { status: 422 })
       : Response.json({ data: [] });
-  const provider = createResendProvider({ apiKey: "k", from: "a@acme.io" });
-  const results = await provider.send([message("a@acme.io"), message("bad@acme.io"), message("c@acme.io")]);
-  assert.deepEqual(results.map((r) => r.status), ["sent", "failed", "sent"]);
+  let requests = 0;
+  const respond = globalThis.fetch;
+  globalThis.fetch = (...args) => {
+    requests++;
+    return respond(...args);
+  };
+  const provider = createResendProvider({ apiKey: "k", from: "a@acme.io", paceMs: 0 });
+  const to = Array.from({ length: 50 }, (_, i) => (i === 17 ? "bad@acme.io" : `u${i}@acme.io`));
+  const results = await provider.send(to.map(message));
+  assert.deepEqual(
+    results.map((r) => r.status),
+    to.map((e) => (e === "bad@acme.io" ? "failed" : "sent"))
+  );
+  assert.ok(requests <= 13, `${requests} requests`);
+});
+
+test("resend: waits and retries when rate limited", async () => {
+  let calls = 0;
+  globalThis.fetch = async () =>
+    ++calls === 1
+      ? new Response('{"name":"rate_limit_exceeded"}', { status: 429, headers: { "retry-after": "0.01" } })
+      : Response.json({ data: [] });
+  const provider = createResendProvider({ apiKey: "k", from: "a@acme.io", paceMs: 0 });
+  assert.equal((await provider.send([message("a@acme.io")]))[0].status, "sent");
+  assert.equal(calls, 2);
+});
+
+test("resend: a lost reply is retried with the same key, then reported as unknown", async () => {
+  const keys = new Set<string>();
+  let calls = 0;
+  globalThis.fetch = async (_url, init) => {
+    calls++;
+    keys.add((init!.headers as Record<string, string>)["Idempotency-Key"]);
+    throw new DOMException("timed out", "TimeoutError");
+  };
+  const provider = createResendProvider({ apiKey: "k", from: "a@acme.io", paceMs: 0 });
+  assert.equal((await provider.send([message("a@acme.io")]))[0].status, "unknown");
+  assert.equal(calls, 3);
+  assert.equal(keys.size, 1);
+});
+
+test("resend: going silent mid-batch ends at the deadline, not after every address", async () => {
+  let calls = 0;
+  globalThis.fetch = async (_url, init) => {
+    if (++calls === 1) return new Response("{}", { status: 422 });
+    return new Promise((_resolve, reject) => {
+      // A real socket keeps the process alive; AbortSignal.timeout alone does not.
+      const keepAlive = setTimeout(() => {}, 5_000);
+      init!.signal!.addEventListener("abort", () => {
+        clearTimeout(keepAlive);
+        reject(init!.signal!.reason);
+      });
+    });
+  };
+  const provider = createResendProvider({ apiKey: "k", from: "a@acme.io", paceMs: 0, deadlineMs: 300 });
+  const started = Date.now();
+  const results = await provider.send(Array.from({ length: 50 }, (_, i) => message(`u${i}@acme.io`)));
+  assert.ok(Date.now() - started < 2_000);
+  assert.equal(results.filter((r) => r.status === "unknown").length, 25);
+  assert.equal(results.filter((r) => r.status === "failed").length, 25);
+});
+
+test("smtp: only a permanent recipient refusal blames the address", () => {
+  const outcome = (e: object) => {
+    const r = classifySmtpError(Object.assign(new Error("x"), e));
+    return r.status === "failed" ? r.reason : r.status;
+  };
+  assert.equal(outcome({ code: "EENVELOPE", command: "RCPT TO", responseCode: 550 }), "rejected");
+  assert.equal(outcome({ code: "EENVELOPE", command: "RCPT TO", responseCode: 451 }), "unavailable");
+  assert.equal(outcome({ code: "EENVELOPE", command: "MAIL FROM", responseCode: 553 }), "unavailable");
+  assert.equal(outcome({ code: "EMESSAGE", command: "DATA", responseCode: 454 }), "unavailable");
+  assert.equal(outcome({ code: "EAUTH", responseCode: 535 }), "unavailable");
+  assert.equal(outcome({ code: "ESOCKET", syscall: "connect" }), "unavailable");
+  assert.equal(outcome({ code: "ETIMEDOUT", timeoutType: "GREETING_TIMEOUT" }), "unavailable");
+  assert.equal(outcome({ code: "ETIMEDOUT", timeoutType: "SOCKET_TIMEOUT" }), "unknown");
 });
 
 test("resend: quota, bad key and network errors are returned, not thrown", async () => {
   const provider = createResendProvider({ apiKey: "k", from: "a@acme.io" });
+  const refused = Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNREFUSED" } });
   const reason = async () => {
     const [r] = await provider.send([message("a@acme.io")]);
     return r.status === "failed" && r.reason;
   };
-  globalThis.fetch = async () => new Response("", { status: 429 });
+  globalThis.fetch = async () => new Response('{"name":"daily_quota_exceeded"}', { status: 429 });
   assert.equal(await reason(), "limit");
   globalThis.fetch = async () => new Response("", { status: 401 });
   assert.equal(await reason(), "unavailable");
   globalThis.fetch = async () => {
-    throw new TypeError("fetch failed");
+    throw refused;
   };
   assert.equal(await reason(), "unavailable");
 });
 
-test("smtp: delivers to a real socket and reports a refused recipient", async (t) => {
+test("smtp: one refused address and one dropped connection do not stop the rest", async (t) => {
   const received: string[] = [];
   const sockets = new Set<Socket>();
   const server = createServer((socket) => {
@@ -139,6 +221,7 @@ test("smtp: delivers to a real socket and reports a refused recipient", async (t
           inData = true;
           socket.write("354 go\r\n");
         } else if (line.startsWith("RCPT") && line.includes("bad@")) socket.write("550 no such user\r\n");
+        else if (line.startsWith("RCPT") && line.includes("drop@")) socket.destroy();
         else socket.write("250 ok\r\n");
       }
     });
@@ -155,11 +238,15 @@ test("smtp: delivers to a real socket and reports a refused recipient", async (t
     port: (server.address() as AddressInfo).port,
     secure: false,
   });
-  const results = await provider.send([message("ok@acme.io"), message("bad@acme.io")]);
-  assert.equal(results[0].status, "sent");
+  const to = Array.from({ length: 12 }, (_, i) => `u${i}@acme.io`);
+  to[1] = "bad@acme.io";
+  to[2] = "drop@acme.io";
+  const results = await provider.send(to.map(message));
   assert.ok(results[1].status === "failed" && results[1].reason === "rejected");
-  assert.equal(received.length, 1);
-  assert.match(received[0], /To: ok@acme\.io/);
+  assert.equal(results[2].status, "unknown");
+  assert.equal(results.filter((r) => r.status === "sent").length, 10);
+  assert.equal(received.length, 10);
+  assert.ok(received.some((mail) => mail.includes("To: u11@acme.io")));
 });
 
 test("smtp: an unreachable server fails every message without hanging", async () => {

@@ -1,4 +1,7 @@
-export type EmailConfig = { appUrl: string; dailyLimitPerCompany: number } & (
+export type EmailConfig = {
+  appUrl: string;
+  dailyLimits: { perCompany: number; total: number };
+} & (
   | { provider: "log" }
   | { provider: "resend"; from: string; apiKey: string }
   | {
@@ -33,25 +36,33 @@ export function loadEmailConfig(env: NodeJS.ProcessEnv = process.env): EmailConf
     return value.replace(/\/+$/, "");
   };
 
-  // Anyone can register as an employer, so this caps how much mail one company
-  // can send from our domain.
-  const dailyLimitPerCompany = Number(env.EMAIL_DAILY_LIMIT_PER_COMPANY?.trim() || "50");
-  if (!Number.isInteger(dailyLimitPerCompany) || dailyLimitPerCompany < 1) {
-    throw new Error("EMAIL_DAILY_LIMIT_PER_COMPANY must be a whole number of 1 or more");
-  }
+  const positiveInt = (name: string, fallback: string): number => {
+    const value = Number(env[name]?.trim() || fallback);
+    if (!Number.isInteger(value) || value < 1) {
+      throw new Error(`${name} must be a whole number of 1 or more`);
+    }
+    return value;
+  };
+  // Anyone can register as an employer, and can register again once a company's
+  // limit is used up, so mail from our domain is also capped overall. The total
+  // stays just under the 100 a day of Resend's free plan.
+  const dailyLimits = {
+    perCompany: positiveInt("EMAIL_DAILY_LIMIT_PER_COMPANY", "50"),
+    total: positiveInt("EMAIL_DAILY_LIMIT_TOTAL", "90"),
+  };
 
   switch (provider) {
     case "log":
       return {
         provider,
-        dailyLimitPerCompany,
+        dailyLimits,
         appUrl: parseAppUrl(env.APP_URL?.trim() || "http://localhost:3000"),
       };
 
     case "resend":
       return {
         provider,
-        dailyLimitPerCompany,
+        dailyLimits,
         appUrl: parseAppUrl(required("APP_URL")),
         from: required("MAIL_FROM"),
         apiKey: required("RESEND_API_KEY"),
@@ -62,16 +73,20 @@ export function loadEmailConfig(env: NodeJS.ProcessEnv = process.env): EmailConf
       if (!Number.isInteger(port) || port < 1 || port > 65535) {
         throw new Error("SMTP_PORT must be a port number");
       }
+      const secure = env.SMTP_SECURE?.trim();
+      if (secure && secure !== "true" && secure !== "false") {
+        throw new Error("SMTP_SECURE must be true or false");
+      }
       const user = env.SMTP_USER?.trim();
       return {
         provider,
-        dailyLimitPerCompany,
+        dailyLimits,
         appUrl: parseAppUrl(required("APP_URL")),
         from: required("MAIL_FROM"),
         host: required("SMTP_HOST"),
         port,
-        // 465 is TLS from the first byte; 587 and 25 upgrade with STARTTLS.
-        secure: port === 465,
+        // These ports are TLS from the first byte; 587 and 25 upgrade with STARTTLS.
+        secure: secure ? secure === "true" : port === 465 || port === 2465,
         // Optional: local mail catchers such as Mailpit accept mail without a login.
         auth: user ? { user, pass: required("SMTP_PASS") } : undefined,
       };

@@ -144,7 +144,7 @@ export const getJobCandidates = (id: string) =>
 
 // Invitations
 export const createJobInvitations = (jobId: string, emails: string[]) =>
-  api.post<{ invitations: any[] }>(`/api/v1/jobs/${jobId}/invitations`, { emails });
+  api.post<{ invitations: any[]; alreadyInvited: string[] }>(`/api/v1/jobs/${jobId}/invitations`, { emails });
 export const getJobInvitations = (jobId: string) =>
   api.get<{ invitations: any[] }>(`/api/v1/jobs/${jobId}/invitations`);
 export const acceptInvite = (token: string) =>
@@ -176,4 +176,4 @@ export const setDecision = (sessionId: string, decision: "advance" | "reject" | 
 // Team (employer)
 export const getTeam = () => api.get<{ members: any[] }>("/api/v1/team");
 export const createTeamInvitation = (email: string, role: "employer_admin" | "employer_viewer") =>
-  api.post<{ invitation: any }>("/api/v1/team/invitations", { email, role });
+  api.post<{ invitation: any; alreadyInvited: boolean }>("/api/v1/team/invitations", { email, role });

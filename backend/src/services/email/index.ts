@@ -34,8 +34,8 @@ export function isReservedAddress(email: string): boolean {
   return /(^|\.)(test|invalid|example|localhost|example\.(com|net|org))$/.test(domain);
 }
 
-export function dailyLimitPerCompany(): number {
-  return getEmail().config.dailyLimitPerCompany;
+export function dailyLimits(): EmailConfig["dailyLimits"] {
+  return getEmail().config.dailyLimits;
 }
 
 /** False when sendEmails() would skip this address without contacting a provider. */
@@ -71,14 +71,15 @@ export async function sendEmails(
     }
   }
 
-  const counts = { sent: 0, skipped: 0, failed: 0 };
+  const counts = { sent: 0, skipped: 0, failed: 0, unknown: 0 };
   const failures = new Set<string>();
   for (const result of results) {
     counts[result.status]++;
     emailsTotal.inc({ status: result.status });
     if (result.status === "failed") failures.add(`${result.reason}: ${result.detail}`);
+    if (result.status === "unknown") failures.add(`unknown: ${result.detail}`);
   }
-  if (failures.size > 0) log.error({ ...counts, failures: [...failures] }, "some emails failed");
+  if (failures.size > 0) log.error({ ...counts, failures: [...failures] }, "some emails failed or are unconfirmed");
   else log.info(counts, "emails processed");
 
   return results;

@@ -54,6 +54,7 @@ export default function JobDetailPage() {
   const [loading, setLoading] = useState(true);
   const [emailsText, setEmailsText] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [sending, setSending] = useState(false);
 
   const load = useCallback(async () => {
@@ -84,9 +85,13 @@ export default function JobDetailPage() {
     if (emails.length === 0) return;
 
     setError("");
+    setNotice("");
     setSending(true);
     try {
-      await createJobInvitations(id, emails);
+      const { alreadyInvited } = await createJobInvitations(id, emails);
+      if (alreadyInvited.length > 0) {
+        setNotice(`Already invited, so not emailed again: ${alreadyInvited.join(", ")}`);
+      }
       setEmailsText("");
       await load();
     } catch (err: any) {
@@ -172,16 +177,20 @@ export default function JobDetailPage() {
               onChange={(e) => setEmailsText(e.target.value)}
               placeholder="Paste candidate emails, separated by commas or new lines"
               rows={2}
+              disabled={!job.isActive}
               className="flex-1 bg-white border-0 border-b border-ink-faint rounded-t px-3 py-3 text-sm text-ink placeholder:text-ink-faint focus:border-primary focus:outline-none resize-y"
             />
-            <Button type="submit" disabled={sending} className="self-end">
+            <Button type="submit" disabled={sending || !job.isActive} className="self-end">
               {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
               {sending ? "Sending..." : "Send invites"}
             </Button>
           </form>
           <p className="text-xs text-ink-faint mt-2">
-            Each address is emailed a single-use link bound to that email. If an email isn&apos;t sent, copy the link below and send it yourself.
+            {job.isActive
+              ? "Each address is emailed a single-use link bound to that email. If an email isn't sent, copy the link below and send it yourself."
+              : "This job is paused. Activate it to invite candidates."}
           </p>
+          {notice && <p className="text-xs text-ink-secondary mt-2">{notice}</p>}
         </Card>
       )}
 
@@ -202,6 +211,11 @@ export default function JobDetailPage() {
                   </p>
                   {invite.emailStatus === "failed" && (
                     <p className="text-xs text-danger">Email not sent: {invite.emailError}</p>
+                  )}
+                  {(invite.emailStatus === "unknown" || invite.emailStatus === "sending") && (
+                    <p className="text-xs text-danger">
+                      Email not confirmed. Copy the link, or invite this address again.
+                    </p>
                   )}
                 </div>
                 <div className="flex items-center gap-4">

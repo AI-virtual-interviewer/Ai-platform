@@ -45,11 +45,15 @@ export default function TeamPage() {
       const data = await createTeamInvitation(email, role);
       setInviteLink(`${window.location.origin}/invite/${data.invitation.token}`);
       setInviteNote(
-        data.invitation.emailStatus === "sent"
+        data.alreadyInvited
+          ? `${data.invitation.email} was already invited, so no new email was sent.`
+          : data.invitation.emailStatus === "sent"
           ? `Invitation emailed to ${data.invitation.email}.`
           : data.invitation.emailStatus === "failed"
             ? `Email not sent: ${data.invitation.emailError}. Copy the link and send it yourself.`
-            : "No email was sent. Copy the link and send it yourself."
+            : data.invitation.emailStatus === "unknown"
+              ? "We could not confirm the email was sent. Copy the link and send it yourself."
+              : "No email was sent. Copy the link and send it yourself."
       );
       setEmail("");
     } catch (err: any) {

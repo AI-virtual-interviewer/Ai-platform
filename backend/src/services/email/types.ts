@@ -16,6 +16,8 @@ export type SendResult =
   | { status: "sent" }
   // Deliberately not sent: log mode, or a reserved test address.
   | { status: "skipped" }
+  // It may or may not have gone out, for example a timeout after the request was made.
+  | { status: "unknown"; detail: string }
   // `detail` is the provider's raw message: for logs only, never for API clients.
   | { status: "failed"; reason: EmailFailure; detail: string };
 

@@ -166,9 +166,9 @@ export const invitations = pgTable(
     sessionId: uuid("session_id").references(() => interviewSessions.id, { onDelete: "set null" }),
     invitedBy: uuid("invited_by").references(() => users.id, { onDelete: "set null" }),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-    // sending | sent | skipped | failed; null = created before email delivery
-    // existed. "sending" reserves a slot in the company's daily limit.
-    // "sent" means the provider accepted it, not that it reached the inbox.
+    // sending | sent | skipped | failed | unknown; null = created before email
+    // delivery existed. "sent" means the provider accepted it, not that it
+    // reached the inbox. A non-null emailSentAt counts towards the daily limits.
     emailStatus: varchar("email_status", { length: 20 }),
     emailError: text("email_error"),
     emailSentAt: timestamp("email_sent_at", { withTimezone: true }),

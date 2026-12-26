@@ -521,10 +521,14 @@ FRONTEND_ORIGIN=https://<project>.vercel.app
 EMAIL_PROVIDER=log
 # Most emails one company can send per day (resets at midnight UTC)
 EMAIL_DAILY_LIMIT_PER_COMPANY=50
+# Most emails sent per day across all companies (Resend's free plan allows 100)
+EMAIL_DAILY_LIMIT_TOTAL=90
 # MAIL_FROM="InterviewAI <no-reply@yourdomain.com>"
 # RESEND_API_KEY=
 # SMTP_HOST=
 # SMTP_PORT=587
+# Only if the port alone does not decide it (465 and 2465 use TLS from the start)
+# SMTP_SECURE=
 # SMTP_USER=
 # SMTP_PASS=
 

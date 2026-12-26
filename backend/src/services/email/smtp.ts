@@ -2,6 +2,35 @@ import nodemailer from "nodemailer";
 import type { EmailProvider, SendResult } from "./types.js";
 
 const CONCURRENCY = 5;
+/** No new messages are started after this long, so an invite request cannot hang. */
+const DEADLINE_MS = 25_000;
+
+type SmtpError = {
+  code?: string;
+  command?: string;
+  responseCode?: number;
+  syscall?: string;
+  timeoutType?: string;
+};
+
+export function classifySmtpError(err: unknown): SendResult {
+  const { code, command, responseCode, syscall, timeoutType } = err as SmtpError;
+  const detail = String(err);
+
+  // Only a permanent refusal of the recipient is the address's fault. A refused
+  // sender (MAIL FROM) is our configuration; 4xx is temporary.
+  if (code === "EENVELOPE" && command !== "MAIL FROM" && !(responseCode && responseCode < 500)) {
+    return { status: "failed", reason: "rejected", detail };
+  }
+
+  const neverConnected =
+    syscall === "connect" || timeoutType === "CONNECT_TIMEOUT" || timeoutType === "GREETING_TIMEOUT";
+  const connectionLost = code === "ECONNECTION" || code === "ESOCKET" || code === "ETIMEDOUT";
+  // Lost part-way: the server may already have accepted the message.
+  if (connectionLost && !neverConnected) return { status: "unknown", detail };
+
+  return { status: "failed", reason: "unavailable", detail };
+}
 
 export function createSmtpProvider(config: {
   from: string;
@@ -27,6 +56,7 @@ export function createSmtpProvider(config: {
 
   return {
     async send(messages) {
+      const deadline = Date.now() + DEADLINE_MS;
       const results: SendResult[] = [];
       for (let i = 0; i < messages.length; i += CONCURRENCY) {
         const chunk = await Promise.all(
@@ -35,26 +65,24 @@ export function createSmtpProvider(config: {
               await transport.sendMail({ from: config.from, ...m });
               return { status: "sent" };
             } catch (err) {
-              // EENVELOPE / EMESSAGE: the server answered and refused this message.
-              const code = (err as { code?: string }).code;
-              const rejected = code === "EENVELOPE" || code === "EMESSAGE";
-              return {
-                status: "failed",
-                reason: rejected ? "rejected" : "unavailable",
-                detail: String(err),
-              };
+              return classifySmtpError(err);
             }
           })
         );
         results.push(...chunk);
 
-        // If the server is down, stop: 50 invites would otherwise wait out
-        // ten rounds of connection timeouts inside one HTTP request.
-        const down = chunk.find((r) => r.status === "failed" && r.reason === "unavailable");
-        if (down) {
-          while (results.length < messages.length) results.push(down);
+        // Stop only if the whole chunk failed to get through, which means the
+        // server is down. A single dropped connection is not a reason to give up.
+        const down = chunk.every(
+          (r) => r.status === "unknown" || (r.status === "failed" && r.reason === "unavailable")
+        );
+        if (down || Date.now() >= deadline) {
+          const detail = down ? "stopped: the server is not accepting mail" : "stopped: out of time";
+          while (results.length < messages.length) {
+            results.push({ status: "failed", reason: "unavailable", detail });
+          }
+          break;
         }
-        if (results.length === messages.length) break;
       }
       return results;
     },
