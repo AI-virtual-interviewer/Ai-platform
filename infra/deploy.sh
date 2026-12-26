@@ -30,6 +30,14 @@ echo "==> Deploying IMAGE_TAG=${IMAGE_TAG}"
 echo "==> Pulling images"
 "${COMPOSE[@]}" pull api ai-agent
 
+echo "==> Checking email settings"
+# The API exits at boot if these are incomplete. Catching it here, before
+# anything changes, keeps the current API running.
+# Images built before this check existed do not have the file; skip it for them
+# so rolling back to one still works.
+"${COMPOSE[@]}" run --rm api sh -c \
+  'if [ -f dist/services/email/check.js ]; then node dist/services/email/check.js; else echo "not in this image, skipped"; fi'
+
 echo "==> Applying database migrations"
 # One-shot container on the compose network, using the api image's env
 # (DATABASE_URL) but overriding its command. A non-zero exit aborts the whole

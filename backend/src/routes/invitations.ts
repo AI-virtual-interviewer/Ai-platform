@@ -1,13 +1,12 @@
 import { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { db } from "../db/index.js";
-import { invitations, jobPostings, interviewTemplates, users } from "../db/schema.js";
+import { invitations, jobPostings, interviewTemplates, tenants, users } from "../db/schema.js";
 import { eq, and, desc } from "drizzle-orm";
 import { authGuard, requireRole } from "../middleware/auth.js";
 import { createInterviewSession } from "../services/session.service.js";
-import { v4 as uuidv4 } from "uuid";
-
-const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+import { inviteByEmail, type Invitation } from "../services/invitation.service.js";
+import { candidateInviteEmail, teamInviteEmail } from "../services/email/templates.js";
 
 const uuidParam = z.string().uuid();
 
@@ -30,6 +29,35 @@ function isExpired(invite: { expiresAt: Date | null }): boolean {
   return !!invite.expiresAt && invite.expiresAt.getTime() < Date.now();
 }
 
+async function loadInviteJob(jobId: string, tenantId: string) {
+  const [job] = await db
+    .select({
+      title: jobPostings.title,
+      isActive: jobPostings.isActive,
+      companyName: tenants.name,
+      durationMinutes: interviewTemplates.durationMinutes,
+    })
+    .from(jobPostings)
+    .innerJoin(tenants, eq(jobPostings.tenantId, tenants.id))
+    .innerJoin(interviewTemplates, eq(jobPostings.templateId, interviewTemplates.id))
+    .where(and(eq(jobPostings.id, jobId), eq(jobPostings.tenantId, tenantId)))
+    .limit(1);
+  return job;
+}
+type InviteJob = NonNullable<Awaited<ReturnType<typeof loadInviteJob>>>;
+
+// The accept route turns candidates away from a paused job.
+const PAUSED_ERROR = "This job is paused. Activate it before inviting candidates.";
+
+const candidateContent = (job: InviteJob) => (invite: Invitation, url: string) =>
+  candidateInviteEmail({
+    companyName: job.companyName,
+    jobTitle: job.title,
+    durationMinutes: job.durationMinutes,
+    expiresAt: invite.expiresAt,
+    url,
+  });
+
 export default async function invitationRoutes(app: FastifyInstance) {
   // Bulk-invite candidates to a job
   app.post(
@@ -42,33 +70,64 @@ export default async function invitationRoutes(app: FastifyInstance) {
       }
       const body = createJobInvitesSchema.parse(request.body);
 
-      const [job] = await db
-        .select()
-        .from(jobPostings)
-        .where(and(eq(jobPostings.id, jobId), eq(jobPostings.tenantId, request.user.tenantId!)))
-        .limit(1);
-
+      const job = await loadInviteJob(jobId, request.user.tenantId!);
       if (!job) {
         return reply.status(404).send({ error: "Job not found" });
       }
+      if (!job.isActive) return reply.status(409).send({ error: PAUSED_ERROR });
 
-      const emails = [...new Set(body.emails.map((e) => e.toLowerCase()))];
-      const created = await db
-        .insert(invitations)
-        .values(
-          emails.map((email) => ({
-            tenantId: request.user.tenantId!,
-            jobId,
-            email,
-            token: uuidv4(),
-            kind: "candidate",
-            invitedBy: request.user.id,
-            expiresAt: new Date(Date.now() + INVITE_TTL_MS),
-          }))
-        )
-        .returning();
+      return inviteByEmail({
+        tenantId: request.user.tenantId!,
+        invitedBy: request.user.id,
+        emails: body.emails,
+        target: { kind: "candidate", jobId },
+        content: candidateContent(job),
+        log: request.log,
+      });
+    }
+  );
 
-      return { invitations: created };
+  // Email a pending candidate invitation again, renewing its expiry
+  app.post(
+    "/api/v1/jobs/:jobId/invitations/:invitationId/resend",
+    { preHandler: requireRole("employer_admin") },
+    async (request, reply) => {
+      const { jobId, invitationId } = request.params as { jobId: string; invitationId: string };
+      if (!uuidParam.safeParse(jobId).success || !uuidParam.safeParse(invitationId).success) {
+        return reply.status(404).send({ error: "Invitation not found" });
+      }
+
+      const job = await loadInviteJob(jobId, request.user.tenantId!);
+      const [invite] = await db
+        .select()
+        .from(invitations)
+        .where(and(eq(invitations.id, invitationId), eq(invitations.jobId, jobId)))
+        .limit(1);
+      if (!job || !invite) {
+        return reply.status(404).send({ error: "Invitation not found" });
+      }
+      if (invite.status !== "pending") {
+        return reply.status(409).send({ error: `This invitation is already ${invite.status}` });
+      }
+      if (!job.isActive) return reply.status(409).send({ error: PAUSED_ERROR });
+
+      const result = await inviteByEmail({
+        tenantId: request.user.tenantId!,
+        invitedBy: request.user.id,
+        emails: [invite.email],
+        target: { kind: "candidate", jobId },
+        resend: true,
+        invitationId,
+        content: candidateContent(job),
+        log: request.log,
+      });
+      if (result.invitations.length === 0) {
+        return reply.status(409).send({ error: "This invitation has just been used" });
+      }
+      return {
+        invitation: result.invitations[0],
+        recentlyEmailed: result.alreadyInvited.length > 0,
+      };
     }
   );
 
@@ -278,20 +337,37 @@ export default async function invitationRoutes(app: FastifyInstance) {
         });
       }
 
-      const [invite] = await db
-        .insert(invitations)
-        .values({
-          tenantId: request.user.tenantId!,
-          email,
-          token: uuidv4(),
-          kind: "teammate",
-          inviteRole: body.role,
-          invitedBy: request.user.id,
-          expiresAt: new Date(Date.now() + INVITE_TTL_MS),
-        })
-        .returning();
+      const [inviter] = await db
+        .select({ fullName: users.fullName, companyName: tenants.name })
+        .from(users)
+        .innerJoin(tenants, eq(users.tenantId, tenants.id))
+        .where(eq(users.id, request.user.id))
+        .limit(1);
+      if (!inviter) {
+        return reply.status(403).send({ error: "You are no longer a member of this team" });
+      }
 
-      return { invitation: invite };
+      const result = await inviteByEmail({
+        tenantId: request.user.tenantId!,
+        invitedBy: request.user.id,
+        emails: [email],
+        target: { kind: "teammate", inviteRole: body.role },
+        // One address typed on purpose: inviting again is how to re-send.
+        resend: true,
+        content: (invite, url) =>
+          teamInviteEmail({
+            companyName: inviter.companyName,
+            inviterName: inviter.fullName,
+            role: body.role,
+            expiresAt: invite.expiresAt,
+            url,
+          }),
+        log: request.log,
+      });
+      return {
+        invitation: result.invitations[0],
+        recentlyEmailed: result.alreadyInvited.length > 0,
+      };
     }
   );
 }

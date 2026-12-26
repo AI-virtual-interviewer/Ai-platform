@@ -8,6 +8,7 @@ import {
   getJobCandidates,
   getJobInvitations,
   createJobInvitations,
+  resendJobInvitation,
   updateJob,
 } from "@/lib/api";
 import { useAuth } from "@/components/auth-provider";
@@ -54,7 +55,9 @@ export default function JobDetailPage() {
   const [loading, setLoading] = useState(true);
   const [emailsText, setEmailsText] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [sending, setSending] = useState(false);
+  const [resendingId, setResendingId] = useState("");
 
   const load = useCallback(async () => {
     const [jobData, candidatesData, invitesData] = await Promise.all([
@@ -84,15 +87,41 @@ export default function JobDetailPage() {
     if (emails.length === 0) return;
 
     setError("");
+    setNotice("");
     setSending(true);
     try {
-      await createJobInvitations(id, emails);
+      const { alreadyInvited } = await createJobInvitations(id, emails);
+      if (alreadyInvited.length > 0) {
+        setNotice(`Already invited, so not emailed again: ${alreadyInvited.join(", ")}`);
+      }
       setEmailsText("");
       await load();
     } catch (err: any) {
       setError(err.message || "Failed to create invitations");
     } finally {
       setSending(false);
+    }
+  }
+
+  async function handleResend(invite: any) {
+    setError("");
+    setNotice("");
+    setResendingId(invite.id);
+    try {
+      const { invitation, recentlyEmailed } = await resendJobInvitation(id, invite.id);
+      if (recentlyEmailed) {
+        setNotice(`${invite.email} was emailed a few minutes ago. Try again later.`);
+      } else if (invitation.emailStatus === "sent") {
+        setNotice(`Invitation emailed again to ${invite.email}.`);
+      }
+      await load();
+      if (invitation.emailStatus === "failed") {
+        setError(`${invite.email} was not emailed: ${invitation.emailError}`);
+      }
+    } catch (err: any) {
+      setError(err.message || "Failed to resend the invitation");
+    } finally {
+      setResendingId("");
     }
   }
 
@@ -172,16 +201,20 @@ export default function JobDetailPage() {
               onChange={(e) => setEmailsText(e.target.value)}
               placeholder="Paste candidate emails, separated by commas or new lines"
               rows={2}
+              disabled={!job.isActive}
               className="flex-1 bg-white border-0 border-b border-ink-faint rounded-t px-3 py-3 text-sm text-ink placeholder:text-ink-faint focus:border-primary focus:outline-none resize-y"
             />
-            <Button type="submit" disabled={sending} className="self-end">
+            <Button type="submit" disabled={sending || !job.isActive} className="self-end">
               {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-              {sending ? "Creating..." : "Create invites"}
+              {sending ? "Sending..." : "Send invites"}
             </Button>
           </form>
           <p className="text-xs text-ink-faint mt-2">
-            Each address gets a single-use link bound to that email. Copy the links below and send them.
+            {job.isActive
+              ? "Each address is emailed a single-use link bound to that email. If an email isn't sent, copy the link below and send it yourself."
+              : "This job is paused. Activate it to invite candidates."}
           </p>
+          {notice && <p className="text-xs text-ink-secondary mt-2">{notice}</p>}
         </Card>
       )}
 
@@ -197,7 +230,17 @@ export default function JobDetailPage() {
                   <p className="text-sm text-ink font-medium">{invite.email}</p>
                   <p className="text-xs text-ink-faint">
                     Expires {new Date(invite.expiresAt).toLocaleDateString()}
+                    {invite.emailStatus === "sent" && " · Email sent"}
+                    {invite.emailStatus === "skipped" && " · Not emailed"}
                   </p>
+                  {invite.emailStatus === "failed" && (
+                    <p className="text-xs text-danger">Email not sent: {invite.emailError}</p>
+                  )}
+                  {(invite.emailStatus === "unknown" || invite.emailStatus === "sending") && (
+                    <p className="text-xs text-danger">
+                      Email not confirmed. Copy the link, or resend it in a few minutes.
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-4">
                   <Badge
@@ -211,6 +254,15 @@ export default function JobDetailPage() {
                   >
                     {invite.status}
                   </Badge>
+                  {isAdmin && job.isActive && invite.status === "pending" && (
+                    <button
+                      onClick={() => handleResend(invite)}
+                      disabled={resendingId !== ""}
+                      className="text-xs font-semibold text-primary hover:underline disabled:opacity-50"
+                    >
+                      {resendingId === invite.id ? "Sending..." : "Resend email"}
+                    </button>
+                  )}
                   {invite.status === "pending" && <CopyLinkButton token={invite.token} />}
                 </div>
               </div>

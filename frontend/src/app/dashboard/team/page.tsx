@@ -24,6 +24,7 @@ export default function TeamPage() {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"employer_admin" | "employer_viewer">("employer_viewer");
   const [inviteLink, setInviteLink] = useState("");
+  const [inviteNote, setInviteNote] = useState("");
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
@@ -43,6 +44,17 @@ export default function TeamPage() {
     try {
       const data = await createTeamInvitation(email, role);
       setInviteLink(`${window.location.origin}/invite/${data.invitation.token}`);
+      setInviteNote(
+        data.recentlyEmailed
+          ? `The role is saved. ${data.invitation.email} was emailed a few minutes ago, so no new email was sent.`
+          : data.invitation.emailStatus === "sent"
+          ? `Invitation emailed to ${data.invitation.email}.`
+          : data.invitation.emailStatus === "failed"
+            ? `Email not sent: ${data.invitation.emailError}. Copy the link and send it yourself.`
+            : data.invitation.emailStatus === "unknown"
+              ? "We could not confirm the email was sent. Copy the link and send it yourself."
+              : "No email was sent. Copy the link and send it yourself."
+      );
       setEmail("");
     } catch (err: any) {
       setError(err.message || "Failed to create invitation");
@@ -99,19 +111,22 @@ export default function TeamPage() {
             </Button>
           </form>
           {inviteLink && (
-            <div className="mt-4 flex items-center gap-3 bg-success-light rounded-lg p-3">
-              <code className="text-xs text-ink flex-1 truncate">{inviteLink}</code>
-              <button
-                onClick={() => {
-                  navigator.clipboard.writeText(inviteLink);
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 1500);
-                }}
-                className="flex items-center gap-1 text-xs font-semibold text-success"
-              >
-                {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                {copied ? "Copied" : "Copy link"}
-              </button>
+            <div className="mt-4 bg-success-light rounded-lg p-3">
+              <p className="text-xs text-ink mb-2">{inviteNote}</p>
+              <div className="flex items-center gap-3">
+                <code className="text-xs text-ink flex-1 truncate">{inviteLink}</code>
+                <button
+                  onClick={() => {
+                    navigator.clipboard.writeText(inviteLink);
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1500);
+                  }}
+                  className="flex items-center gap-1 text-xs font-semibold text-success"
+                >
+                  {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copied ? "Copied" : "Copy link"}
+                </button>
+              </div>
             </div>
           )}
         </Card>

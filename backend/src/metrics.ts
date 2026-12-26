@@ -50,6 +50,13 @@ export const livekitWebhooksTotal = new Counter({
   registers: [register],
 });
 
+export const emailsTotal = new Counter({
+  name: "emails_total",
+  help: "Total emails by outcome (sent = accepted by the provider)",
+  labelNames: ["status"],
+  registers: [register],
+});
+
 // ─── Register Metrics Endpoint & Hooks ──────────────
 
 export async function registerMetrics(app: FastifyInstance) {
