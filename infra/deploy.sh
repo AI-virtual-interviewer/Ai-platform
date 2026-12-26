@@ -33,7 +33,10 @@ echo "==> Pulling images"
 echo "==> Checking email settings"
 # The API exits at boot if these are incomplete. Catching it here, before
 # anything changes, keeps the current API running.
-"${COMPOSE[@]}" run --rm api node dist/services/email/check.js
+# Images built before this check existed do not have the file; skip it for them
+# so rolling back to one still works.
+"${COMPOSE[@]}" run --rm api sh -c \
+  'if [ -f dist/services/email/check.js ]; then node dist/services/email/check.js; else echo "not in this image, skipped"; fi'
 
 echo "==> Applying database migrations"
 # One-shot container on the compose network, using the api image's env

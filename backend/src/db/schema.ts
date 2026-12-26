@@ -166,16 +166,33 @@ export const invitations = pgTable(
     sessionId: uuid("session_id").references(() => interviewSessions.id, { onDelete: "set null" }),
     invitedBy: uuid("invited_by").references(() => users.id, { onDelete: "set null" }),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-    // sending | sent | skipped | failed | unknown; null = created before email
-    // delivery existed. "sent" means the provider accepted it, not that it
-    // reached the inbox. A non-null emailSentAt counts towards the daily limits.
+    // Latest attempt: sending | sent | skipped | failed | unknown; null = created
+    // before email delivery existed. "sent" means the provider accepted it, not
+    // that it reached the inbox.
     emailStatus: varchar("email_status", { length: 20 }),
     emailError: text("email_error"),
-    emailSentAt: timestamp("email_sent_at", { withTimezone: true }),
+    emailAttemptedAt: timestamp("email_attempted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
   },
   (table) => ({
     tenantIdx: index("idx_invitations_tenant").on(table.tenantId),
     jobIdx: index("idx_invitations_job").on(table.jobId),
+  })
+);
+
+/**
+ * One row per email that went out or may have, counted for the daily limits.
+ * Separate from invitations because one invitation can be emailed several
+ * times, and SET NULL so deleting a company does not hand back its slots.
+ */
+export const emailSends = pgTable(
+  "email_sends",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    createdIdx: index("idx_email_sends_created").on(table.createdAt),
   })
 );

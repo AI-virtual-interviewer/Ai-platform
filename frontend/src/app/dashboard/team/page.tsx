@@ -45,8 +45,8 @@ export default function TeamPage() {
       const data = await createTeamInvitation(email, role);
       setInviteLink(`${window.location.origin}/invite/${data.invitation.token}`);
       setInviteNote(
-        data.alreadyInvited
-          ? `${data.invitation.email} was already invited, so no new email was sent.`
+        data.recentlyEmailed
+          ? `${data.invitation.email} was emailed a few minutes ago, so no new email was sent.`
           : data.invitation.emailStatus === "sent"
           ? `Invitation emailed to ${data.invitation.email}.`
           : data.invitation.emailStatus === "failed"

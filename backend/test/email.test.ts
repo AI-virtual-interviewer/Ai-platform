@@ -5,7 +5,7 @@ import { loadEmailConfig } from "../src/services/email/config.js";
 import { isReservedAddress } from "../src/services/email/index.js";
 import { createResendProvider } from "../src/services/email/resend.js";
 import { classifySmtpError, createSmtpProvider } from "../src/services/email/smtp.js";
-import { candidateInviteEmail, teamInviteEmail } from "../src/services/email/templates.js";
+import { candidateInviteEmail, hasLink, teamInviteEmail } from "../src/services/email/templates.js";
 
 const message = (to: string) => ({ to, subject: "Hi", html: "<p>Hi</p>", text: "Hi" });
 const realFetch = globalThis.fetch;
@@ -47,6 +47,22 @@ test("config: switching provider only needs env", () => {
   assert.equal(secure({ SMTP_PORT: "587" }), false);
   assert.equal(secure({ SMTP_PORT: "8465", SMTP_SECURE: "true" }), true);
   assert.throws(() => secure({ SMTP_SECURE: "yes" }), /true or false/);
+});
+
+test("config: a malformed sender is caught before any email is sent", () => {
+  const from = (MAIL_FROM: string) =>
+    loadEmailConfig({ APP_URL: "https://a.io", EMAIL_PROVIDER: "resend", RESEND_API_KEY: "k", MAIL_FROM });
+  for (const ok of ["a@acme.io", "InterviewAI <no-reply@mail.acme.io>", '"Acme, Inc." <a@acme.io>', "<a@acme.io>"])
+    assert.doesNotThrow(() => from(ok), ok);
+  for (const bad of ["InterviewAI no-reply@acme.io", "InterviewAI", "a@acme", "A <a@acme.io", "a@acme.io, b@acme.io"])
+    assert.throws(() => from(bad), /MAIL_FROM must look like/, bad);
+});
+
+test("names: web links are refused, ordinary names are not", () => {
+  for (const bad of ["Verify at https://evil.io", "www.evil.io", "Go to evil.io/login"])
+    assert.equal(hasLink(bad), true, bad);
+  for (const ok of ["Booking.com", "Node.js/React Developer", "ASP.NET/C# Engineer", "CI/CD Lead", "Acme Inc./Labs"])
+    assert.equal(hasLink(ok), false, ok);
 });
 
 test("reserved test domains are recognised, real ones are not", () => {
@@ -247,6 +263,19 @@ test("smtp: one refused address and one dropped connection do not stop the rest"
   assert.equal(results.filter((r) => r.status === "sent").length, 10);
   assert.equal(received.length, 10);
   assert.ok(received.some((mail) => mail.includes("To: u11@acme.io")));
+});
+
+test("smtp: a TLS setup failure is definite, not unconfirmed", async (t) => {
+  const server = createServer((socket) => {
+    socket.on("error", () => {});
+    socket.write("220 plain text, not TLS\r\n");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const { port } = server.address() as AddressInfo;
+  const provider = createSmtpProvider({ from: "a@acme.io", host: "127.0.0.1", port, secure: true });
+  const [result] = await provider.send([message("a@acme.io")]);
+  assert.ok(result.status === "failed" && result.reason === "unavailable");
 });
 
 test("smtp: an unreachable server fails every message without hanging", async () => {

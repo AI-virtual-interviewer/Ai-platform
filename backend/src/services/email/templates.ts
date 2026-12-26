@@ -11,6 +11,15 @@ const escapeHtml = (value: string) =>
 // Names and titles are user input; keep them on one line in subjects and text.
 const oneLine = (value: string) => value.replace(/\s+/g, " ").trim();
 
+/**
+ * True if a name contains a web link. Employers choose these names, and they
+ * are mailed from our domain, so a link here is a phishing risk. Names such as
+ * "Booking.com" or "Node.js/React Developer" are fine.
+ */
+export function hasLink(value: string): boolean {
+  return /:\/\/|\bwww\.|\b[a-z0-9-]+\.(?!(?:js|ts|net)\/)[a-z]{2,}\//i.test(value);
+}
+
 const formatExpiry = (date: Date) =>
   `${date.toLocaleString("en-GB", { dateStyle: "long", timeStyle: "short", timeZone: "UTC" })} UTC`;
 

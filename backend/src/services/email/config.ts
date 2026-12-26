@@ -36,6 +36,16 @@ export function loadEmailConfig(env: NodeJS.ProcessEnv = process.env): EmailConf
     return value.replace(/\/+$/, "");
   };
 
+  // Checked here because providers report a malformed sender the same way as a
+  // malformed recipient, which would blame every candidate's address.
+  const parseFrom = (value: string): string => {
+    const address = "[^\\s<>@,;\"]+@[^\\s<>@,;\"]+\\.[^\\s<>@,;\".]+";
+    if (!new RegExp(`^(?:${address}|(?:"[^"<>]*"|[^"<>@,;]*)\\s*<${address}>)$`).test(value)) {
+      throw new Error("MAIL_FROM must look like no-reply@example.com or Name <no-reply@example.com>");
+    }
+    return value;
+  };
+
   const positiveInt = (name: string, fallback: string): number => {
     const value = Number(env[name]?.trim() || fallback);
     if (!Number.isInteger(value) || value < 1) {
@@ -64,7 +74,7 @@ export function loadEmailConfig(env: NodeJS.ProcessEnv = process.env): EmailConf
         provider,
         dailyLimits,
         appUrl: parseAppUrl(required("APP_URL")),
-        from: required("MAIL_FROM"),
+        from: parseFrom(required("MAIL_FROM")),
         apiKey: required("RESEND_API_KEY"),
       };
 
@@ -82,7 +92,7 @@ export function loadEmailConfig(env: NodeJS.ProcessEnv = process.env): EmailConf
         provider,
         dailyLimits,
         appUrl: parseAppUrl(required("APP_URL")),
-        from: required("MAIL_FROM"),
+        from: parseFrom(required("MAIL_FROM")),
         host: required("SMTP_HOST"),
         port,
         // These ports are TLS from the first byte; 587 and 25 upgrade with STARTTLS.

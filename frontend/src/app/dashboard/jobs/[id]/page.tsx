@@ -8,6 +8,7 @@ import {
   getJobCandidates,
   getJobInvitations,
   createJobInvitations,
+  resendJobInvitation,
   updateJob,
 } from "@/lib/api";
 import { useAuth } from "@/components/auth-provider";
@@ -56,6 +57,7 @@ export default function JobDetailPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [sending, setSending] = useState(false);
+  const [resendingId, setResendingId] = useState("");
 
   const load = useCallback(async () => {
     const [jobData, candidatesData, invitesData] = await Promise.all([
@@ -98,6 +100,25 @@ export default function JobDetailPage() {
       setError(err.message || "Failed to create invitations");
     } finally {
       setSending(false);
+    }
+  }
+
+  async function handleResend(invite: any) {
+    setError("");
+    setNotice("");
+    setResendingId(invite.id);
+    try {
+      const { invitation, recentlyEmailed } = await resendJobInvitation(id, invite.id);
+      if (recentlyEmailed) {
+        setNotice(`${invite.email} was emailed a few minutes ago. Try again later.`);
+      } else if (invitation.emailStatus === "sent") {
+        setNotice(`Invitation emailed again to ${invite.email}.`);
+      }
+      await load();
+    } catch (err: any) {
+      setError(err.message || "Failed to resend the invitation");
+    } finally {
+      setResendingId("");
     }
   }
 
@@ -214,7 +235,7 @@ export default function JobDetailPage() {
                   )}
                   {(invite.emailStatus === "unknown" || invite.emailStatus === "sending") && (
                     <p className="text-xs text-danger">
-                      Email not confirmed. Copy the link, or invite this address again.
+                      Email not confirmed. Copy the link, or resend it.
                     </p>
                   )}
                 </div>
@@ -230,6 +251,15 @@ export default function JobDetailPage() {
                   >
                     {invite.status}
                   </Badge>
+                  {isAdmin && job.isActive && invite.status === "pending" && (
+                    <button
+                      onClick={() => handleResend(invite)}
+                      disabled={resendingId !== ""}
+                      className="text-xs font-semibold text-primary hover:underline disabled:opacity-50"
+                    >
+                      {resendingId === invite.id ? "Sending..." : "Resend email"}
+                    </button>
+                  )}
                   {invite.status === "pending" && <CopyLinkButton token={invite.token} />}
                 </div>
               </div>

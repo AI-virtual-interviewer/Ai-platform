@@ -1,9 +1,69 @@
 {
-  "id": "b9d1ae68-f262-450f-96d2-877f73907e5c",
+  "id": "20636315-b4eb-4b2a-bfb9-73fa58282087",
   "prevId": "7552a8a5-39b2-4c7b-8c30-f491701f0ebd",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
+    "public.email_sends": {
+      "name": "email_sends",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "idx_email_sends_created": {
+          "name": "idx_email_sends_created",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "email_sends_tenant_id_tenants_id_fk": {
+          "name": "email_sends_tenant_id_tenants_id_fk",
+          "tableFrom": "email_sends",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {}
+    },
     "public.evaluations": {
       "name": "evaluations",
       "schema": "",
@@ -531,8 +591,8 @@
           "primaryKey": false,
           "notNull": false
         },
-        "email_sent_at": {
-          "name": "email_sent_at",
+        "email_attempted_at": {
+          "name": "email_attempted_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false

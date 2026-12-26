@@ -2,12 +2,15 @@ import type { FastifyBaseLogger } from "fastify";
 import { and, desc, eq, gt, gte, inArray, isNull, sql } from "drizzle-orm";
 import { v4 as uuidv4 } from "uuid";
 import { db } from "../db/index.js";
-import { invitations } from "../db/schema.js";
+import { emailSends, invitations } from "../db/schema.js";
 import { dailyLimits, inviteUrl, sendEmails, willSend, type SendResult } from "./email/index.js";
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-/** Longer than any send can take; an older "sending" row was abandoned by a crash. */
-const SENDING_STALE_MS = 5 * 60 * 1000;
+/**
+ * An address mailed this recently is not mailed again. Also longer than any send
+ * can take, so an older "sending" row was abandoned by a crash.
+ */
+const RECENT_MS = 5 * 60 * 1000;
 /** Arbitrary id for the Postgres advisory lock that serialises slot claims. */
 const EMAIL_SLOT_LOCK = 727_001;
 
@@ -29,13 +32,16 @@ interface InviteArgs {
   target:
     | { kind: "candidate"; jobId: string }
     | { kind: "teammate"; inviteRole: "employer_admin" | "employer_viewer" };
+  /** Email again even if the last email was sent, unless that was moments ago. */
+  resend?: boolean;
   content: (invite: Invitation, url: string) => { subject: string; html: string; text: string };
   log: FastifyBaseLogger;
 }
 
 /**
  * Saves invitations and emails them. An address with an open invitation keeps
- * its link: it is mailed again only if the last attempt did not go through.
+ * its link: it is mailed again only if the last attempt did not go through, or
+ * if `resend` is set.
  *
  * Once the rows are saved this never throws. The links work regardless, so a
  * mail problem is reported per invitation rather than failing the request.
@@ -44,12 +50,12 @@ export async function inviteByEmail(
   args: InviteArgs
 ): Promise<{ invitations: Invitation[]; alreadyInvited: string[] }> {
   const emails = [...new Set(args.emails.map((e) => e.toLowerCase()))];
-  const { untouched, claimed, overLimit } = await saveAndClaim(args, emails);
+  const { untouched, claimed, overLimit, slots } = await saveAndClaim(args, emails);
   if (overLimit.length > 0) {
     args.log.warn({ tenantId: args.tenantId, count: overLimit.length }, "daily email limit reached");
   }
 
-  const delivered = await deliver(claimed, args);
+  const delivered = await deliver(claimed, slots, args);
   const byEmail = new Map([...untouched, ...overLimit, ...delivered].map((i) => [i.email, i]));
   return {
     invitations: emails.map((email) => byEmail.get(email)!),
@@ -58,7 +64,7 @@ export async function inviteByEmail(
 }
 
 /** One transaction: find or create the rows, and claim daily-limit slots for them. */
-async function saveAndClaim({ tenantId, invitedBy, target }: InviteArgs, emails: string[]) {
+async function saveAndClaim({ tenantId, invitedBy, target, resend }: InviteArgs, emails: string[]) {
   return db.transaction(async (tx) => {
     // Without this, parallel requests would each read the same count and
     // together exceed the limits, or each create a link for the same person.
@@ -81,11 +87,23 @@ async function saveAndClaim({ tenantId, invitedBy, target }: InviteArgs, emails:
       )
       .orderBy(desc(invitations.createdAt));
 
-    const isDone = (i: Invitation) =>
-      i.emailStatus === "sent" ||
-      (i.emailStatus === "sending" &&
-        !!i.emailSentAt &&
-        now.getTime() - i.emailSentAt.getTime() < SENDING_STALE_MS);
+    // The role is read when the link is used, so a corrected role must reach
+    // every open link, including ones already emailed.
+    if (target.kind === "teammate" && open.length > 0) {
+      await tx
+        .update(invitations)
+        .set({ inviteRole: target.inviteRole })
+        .where(inArray(invitations.id, open.map((i) => i.id)));
+    }
+
+    const isDone = (i: Invitation) => {
+      // The email names the role, so a changed role needs a new email.
+      if (target.kind === "teammate" && i.inviteRole !== target.inviteRole) return false;
+      const recent =
+        !!i.emailAttemptedAt && now.getTime() - i.emailAttemptedAt.getTime() < RECENT_MS;
+      if (i.emailStatus === "sending") return recent;
+      return i.emailStatus === "sent" && (!resend || recent);
+    };
 
     const existing = new Map<string, Invitation>();
     for (const invite of open) {
@@ -101,7 +119,7 @@ async function saveAndClaim({ tenantId, invitedBy, target }: InviteArgs, emails:
       pending.push(
         ...(await tx
           .update(invitations)
-          .set({ expiresAt, ...(target.kind === "teammate" && { inviteRole: target.inviteRole }) })
+          .set({ expiresAt })
           .where(inArray(invitations.id, retryIds))
           .returning())
       );
@@ -120,34 +138,41 @@ async function saveAndClaim({ tenantId, invitedBy, target }: InviteArgs, emails:
     const [used] = await tx
       .select({
         total: sql<number>`count(*)::int`,
-        company: sql<number>`(count(*) filter (where ${invitations.tenantId} = ${tenantId}))::int`,
+        company: sql<number>`(count(*) filter (where ${emailSends.tenantId} = ${tenantId}))::int`,
       })
-      .from(invitations)
-      .where(gte(invitations.emailSentAt, dayStart));
+      .from(emailSends)
+      .where(gte(emailSends.createdAt, dayStart));
 
     const limits = dailyLimits();
     const companyLeft = Math.max(0, limits.perCompany - used.company);
     const totalLeft = Math.max(0, limits.total - used.total);
-    const slots = Math.min(companyLeft, totalLeft);
+    const free = Math.min(companyLeft, totalLeft);
     const limitError =
       companyLeft <= totalLeft
         ? `Your company's daily limit of ${limits.perCompany} emails is reached`
         : "The platform's daily email limit is reached. Try again tomorrow";
 
     const needSlot = pending.filter((i) => willSend(i.email));
-    const granted = new Set(needSlot.slice(0, slots).map((i) => i.id));
-    const denied = new Set(needSlot.slice(slots).map((i) => i.id));
+    const granted = new Set(needSlot.slice(0, free).map((i) => i.id));
+    const denied = new Set(needSlot.slice(free).map((i) => i.id));
 
-    const claim = { emailStatus: "sending", emailError: null, emailSentAt: now };
-    const deny = { emailStatus: "failed", emailError: limitError, emailSentAt: null };
+    const claim = { emailStatus: "sending", emailError: null, emailAttemptedAt: now };
+    const deny = { emailStatus: "failed", emailError: limitError };
+    const slots = new Map<string, string>();
     if (granted.size > 0) {
       await tx.update(invitations).set(claim).where(inArray(invitations.id, [...granted]));
+      const rows = await tx
+        .insert(emailSends)
+        .values([...granted].map(() => ({ tenantId, createdAt: now })))
+        .returning({ id: emailSends.id });
+      [...granted].forEach((inviteId, i) => slots.set(inviteId, rows[i].id));
     }
     if (denied.size > 0) {
       await tx.update(invitations).set(deny).where(inArray(invitations.id, [...denied]));
     }
 
     return {
+      slots,
       untouched,
       claimed: pending
         .filter((i) => !denied.has(i.id))
@@ -157,7 +182,12 @@ async function saveAndClaim({ tenantId, invitedBy, target }: InviteArgs, emails:
   });
 }
 
-async function deliver(invites: Invitation[], { content, log }: InviteArgs): Promise<Invitation[]> {
+/** `slots` maps invitation id to the email_sends row claimed for it. */
+async function deliver(
+  invites: Invitation[],
+  slots: Map<string, string>,
+  { content, log }: InviteArgs
+): Promise<Invitation[]> {
   if (invites.length === 0) return [];
 
   let results: SendResult[];
@@ -182,14 +212,18 @@ async function deliver(invites: Invitation[], { content, log }: InviteArgs): Pro
           : result.status === "unknown"
             ? ERRORS.unknown
             : null,
-      // An unconfirmed email may have gone out, so it keeps its slot.
-      emailSentAt: result.status === "sent" || result.status === "unknown" ? new Date() : null,
     };
   });
+  // Give back slots for emails that definitely did not go out. An unconfirmed
+  // one may have, so it keeps its slot.
+  const unused = invites
+    .filter((_, i) => results[i].status === "failed" || results[i].status === "skipped")
+    .flatMap((invite) => slots.get(invite.id) ?? []);
   try {
+    if (unused.length > 0) await db.delete(emailSends).where(inArray(emailSends.id, unused));
     await Promise.all(
-      updated.map(({ id, emailStatus, emailError, emailSentAt }) =>
-        db.update(invitations).set({ emailStatus, emailError, emailSentAt }).where(eq(invitations.id, id))
+      updated.map(({ id, emailStatus, emailError }) =>
+        db.update(invitations).set({ emailStatus, emailError }).where(eq(invitations.id, id))
       )
     );
   } catch (err) {

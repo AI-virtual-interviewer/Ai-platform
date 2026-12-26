@@ -57,6 +57,15 @@ export function createSmtpProvider(config: {
   return {
     async send(messages) {
       const deadline = Date.now() + DEADLINE_MS;
+      // Connect, negotiate TLS and log in first. nodemailer reports a connection
+      // lost here the same way as one lost mid-message; once this has passed, a
+      // lost connection really does mean the message may have gone out.
+      try {
+        await transport.verify();
+      } catch (err) {
+        const detail = String(err);
+        return messages.map(() => ({ status: "failed", reason: "unavailable", detail }));
+      }
       const results: SendResult[] = [];
       for (let i = 0; i < messages.length; i += CONCURRENCY) {
         const chunk = await Promise.all(
